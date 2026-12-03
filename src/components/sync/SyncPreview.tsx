@@ -4,7 +4,8 @@ import React, { useState } from "react";
 import { useRelationship } from "@/context/RelationshipContext";
 import { SecurityBadge } from "@/components/layout/SecurityBadge";
 import { COUPLE_VIBE_ARCHETYPES } from "@/lib/constants";
-import { SimulationResult, CoupleVibeCard } from "@/types";
+import { CoupleVibeCard } from "@/types";
+import { ConversationSimulator } from "@/components/sync/ConversationSimulator";
 import {
   Sparkles,
   Heart,
@@ -13,21 +14,11 @@ import {
   BatteryLow,
   BatteryMedium,
   Share2,
-  Users,
-  Compass,
   Copy,
   Check,
-  Send,
-  MessageCircle,
-  Lightbulb,
   ShieldCheck,
-  CheckCircle2,
   ArrowRight,
-  Download,
   Flame,
-  Volume2,
-  Key,
-  Languages,
 } from "lucide-react";
 import confetti from "canvas-confetti";
 
@@ -38,17 +29,6 @@ export function SyncPreview() {
   const [batteryLevel, setBatteryLevel] = useState<number>(65);
   const [hugSent, setHugSent] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-
-  // MODULE 2: Safe Conversation Simulator State
-  const [simTopic, setSimTopic] = useState("Need Quality Time (Without Sounding Needy)");
-  const [simDraft, setSimDraft] = useState(
-    "You're always working or on your phone lately. Can we actually spend time together without distractions?"
-  );
-  const [simLanguageOverride, setSimLanguageOverride] = useState<"auto" | "hinglish" | "en">("auto");
-  const [isSimulating, setIsSimulating] = useState(false);
-  const [simResult, setSimResult] = useState<SimulationResult | null>(null);
-  const [copiedScript, setCopiedScript] = useState(false);
-  const [hasLoggedPractice, setHasLoggedPractice] = useState(false);
 
   // MODULE 3: Love DNA Card Generator State
   const [selectedTheme, setSelectedTheme] = useState<"obsidian" | "rose" | "emerald">("obsidian");
@@ -141,72 +121,11 @@ export function SyncPreview() {
     }, 4000);
   };
 
-  // Safe Conversation Simulator Handler
-  const handleSimulate = async () => {
-    if (!simDraft.trim()) return;
-    setIsSimulating(true);
-    setSimResult(null);
-    setHasLoggedPractice(false);
-
-    try {
-      const response = await fetch("/api/simulate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          topic: simTopic,
-          userApproach: simDraft,
-          targetLanguage: simLanguageOverride,
-        }),
-      });
-
-      if (!response.ok) {
-        throw new Error("Simulation request failed");
-      }
-
-      const json = await response.json();
-      if (json.data) {
-        setSimResult(json.data);
-      }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setIsSimulating(false);
-    }
-  };
-
-  const handleCopySimScript = (text: string) => {
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(text);
-      setCopiedScript(true);
-      setToastMessage("Refined loving script copied! Safe to speak ❤️");
-      setTimeout(() => {
-        setCopiedScript(false);
-        setToastMessage(null);
-      }, 3000);
-    }
-  };
-
-  const handleLogPracticeToScore = () => {
-    if (!simResult || hasLoggedPractice) return;
-    recordRewrite({
-      originalText: simDraft,
-      softenedText: simResult.refined_script,
-      hinglishText: simResult.hinglish_alternative || simResult.refined_script,
-      antidoteUsed: "Conversation Simulation & Practice",
-      heatLevelReduced: 60,
-    });
-    setHasLoggedPractice(true);
-
-    try {
-      confetti({
-        particleCount: 45,
-        spread: 60,
-        origin: { y: 0.5 },
-        colors: ["#D4AF37", "#4EBA88", "#E47A94"],
-      });
-    } catch {
-      // ignore
-    }
+  const showToast = (message: string) => {
+    setToastMessage(message);
+    setTimeout(() => {
+      setToastMessage(null);
+    }, 3000);
   };
 
   // Love DNA Card Share Handler
@@ -386,268 +305,20 @@ Weekly Connection: ${state.stats.deEscalatedMoments || 5} Moments Softened · Al
       </section>
 
       {/* ========================================================================= */}
-      {/* MODULE 2: SAFE CONVERSATION SIMULATOR (PRACTICE DIFFICULT TALKS) */}
+      {/* MODULE 2: SAFE CONVERSATION SIMULATOR (COUPLE FEELINGS & DRY RUN) */}
       {/* ========================================================================= */}
-      <section className="space-y-4 pt-4 border-t border-white/5">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-rose-500/10 border border-rose-500/25 flex items-center justify-center text-rose-400">
-              <MessageCircle className="w-4 h-4" />
-            </div>
-            <h3 className="font-serif text-lg sm:text-xl font-bold text-zinc-100">
-              Module 2: Safe Conversation Simulator
-            </h3>
-          </div>
-          <span className="text-xs text-rose-300 font-medium">
-            Practice Difficult Talks
-          </span>
-        </div>
-
-        <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed max-w-2xl">
-          Rehearse sensitive requests before saying them out loud. DUO simulates how your partner will feel and refines your draft into a loving, zero-blame script.
-        </p>
-
-        {/* Practice Topic Pills */}
-        <div className="space-y-2">
-          <span className="text-xs font-semibold text-zinc-300 block">
-            Select a Vulnerable Scenario to Practice:
-          </span>
-          <div className="flex flex-wrap items-center gap-2">
-            {[
-              {
-                topic: "Need Quality Time (Hinglish) ⏳",
-                draft: "Tumhe toh bas apne kaam aur phone se matlab hai. Kabhi hamare liye bhi thoda time nikal liya karo na bina distraction ke?",
-              },
-              {
-                topic: "Need Quality Time (English) ⏳",
-                draft: "You're always working or on your phone lately. Can we actually spend time together without distractions?",
-              },
-              {
-                topic: "Work Exhaustion / Space (Hinglish) 🧘",
-                draft: "Office ke baad main bohot tired hoon, please mujhe aadhe ghante shaanti se akele rehne do.",
-              },
-              {
-                topic: "Need Solo Space After Work 🧘",
-                draft: "I just need you to not talk to me for 30 minutes when I get home. I'm exhausted.",
-              },
-              {
-                topic: "Finances & Shared Budget 💳",
-                draft: "We're spending way too much money lately and it stresses me out. You need to curb impulse buys.",
-              },
-              {
-                topic: "Unequal Mental Load / Chores 🧹",
-                draft: "Why do I have to ask you five times to do basic stuff around here? I'm not your manager.",
-              },
-            ].map((item, idx) => (
-              <button
-                key={idx}
-                onClick={() => {
-                  setSimTopic(item.topic);
-                  setSimDraft(item.draft);
-                  setSimResult(null);
-                  setHasLoggedPractice(false);
-                }}
-                className={`text-xs px-3 py-1.5 rounded-xl border transition-all ${
-                  simTopic === item.topic
-                    ? "bg-rose-500/20 border-rose-400 text-rose-200 shadow-rose-glow/10"
-                    : "bg-obsidian-900/70 border-white/5 hover:border-gold-500/25 text-zinc-400"
-                }`}
-              >
-                {item.topic}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Sleek Language Pill Toggle */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-obsidian-900 border border-gold-500/25 shadow-sm">
-            <div className="flex items-center gap-1 text-[11px] font-bold text-gold-400 px-2 tracking-wide hidden xs:flex">
-              <Languages className="w-3 h-3 text-gold-400" />
-              <span>Tone:</span>
-            </div>
-            {[
-              { id: "auto", label: "Auto-Detect ✨" },
-              { id: "hinglish", label: "Hinglish 🇮🇳" },
-              { id: "en", label: "English 🇬🇧" },
-            ].map((lang) => (
-              <button
-                key={lang.id}
-                onClick={() => setSimLanguageOverride(lang.id as any)}
-                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
-                  simLanguageOverride === lang.id
-                    ? "bg-gradient-to-r from-gold-500 to-rose-400 text-obsidian-950 shadow-sm"
-                    : "text-zinc-400 hover:text-zinc-200"
-                }`}
-              >
-                {lang.label}
-              </button>
-            ))}
-          </div>
-          <span className="text-xs text-zinc-500">
-            Simulates attachment reactions & generates tender startup scripts
-          </span>
-        </div>
-
-        {/* Draft Area */}
-        <div className="rounded-2xl border border-gold-500/25 bg-obsidian-900/90 p-5 space-y-4 shadow-luxury-card">
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-semibold text-zinc-300">
-              Your Draft Words (How you initially feel like saying it):
-            </label>
-            <span className="text-[11px] text-zinc-500">{simDraft.length} characters</span>
-          </div>
-
-          <textarea
-            value={simDraft}
-            onChange={(e) => {
-              setSimDraft(e.target.value);
-              setSimResult(null);
-              setHasLoggedPractice(false);
-            }}
-            rows={3}
-            placeholder="Type your draft approach here..."
-            className="w-full rounded-xl bg-obsidian-950 border border-white/10 p-3.5 text-xs sm:text-sm text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-rose-400/50 resize-none font-mono"
-          />
-
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pt-1">
-            <span className="text-[11px] text-zinc-400">
-              DUO's behavioral coach will simulate partner receptivity and craft a gentle startup.
-            </span>
-
-            <button
-              onClick={handleSimulate}
-              disabled={!simDraft.trim() || isSimulating}
-              className="w-full sm:w-auto px-6 py-3 rounded-xl bg-gradient-to-r from-gold-500 to-rose-400 text-obsidian-950 font-bold text-xs sm:text-sm hover:brightness-110 disabled:opacity-50 transition-all flex items-center justify-center gap-2 shadow-gold-glow"
-            >
-              {isSimulating ? (
-                <>
-                  <Sparkles className="w-4 h-4 animate-spin" />
-                  <span>Simulating Partner Reaction...</span>
-                </>
-              ) : (
-                <>
-                  <Compass className="w-4 h-4" />
-                  <span>Practice & Refine Approach</span>
-                </>
-              )}
-            </button>
-          </div>
-        </div>
-
-        {/* Simulator Results Output */}
-        {simResult && (
-          <div className="rounded-3xl border border-gold-500/35 bg-gradient-to-b from-obsidian-900 via-obsidian-850 to-obsidian-900 p-6 sm:p-7 shadow-2xl space-y-5 animate-in fade-in duration-300">
-            {/* Readiness & Partner Perspective */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/5 pb-4">
-              <div>
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-rose-300 block">
-                  Simulated Conversation Readiness
-                </span>
-                <h4 className="font-serif text-xl font-bold text-zinc-100">
-                  {simResult.readiness_score}% Connection Safety
-                </h4>
-              </div>
-
-              <div className="px-3.5 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold self-start sm:self-center">
-                Vulnerability Filter Applied
-              </div>
-            </div>
-
-            {/* How partner feels */}
-            <div className="rounded-xl bg-obsidian-950/70 p-4 border border-rose-500/20 space-y-1.5">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-rose-300 block">
-                🧠 How Your Partner Might Hear It Initially
-              </span>
-              <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
-                {simResult.partner_perspective}
-              </p>
-            </div>
-
-            {/* Refined Loving Script */}
-            <div className="rounded-2xl bg-obsidian-950 border border-gold-500/30 p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <span className="text-xs font-semibold text-gold-300 uppercase tracking-wider block">
-                    ✨ Refined Loving Script (Zero-Blame Approach)
-                  </span>
-                  <span className="text-[11px] text-zinc-400">
-                    Engineered to trigger curiosity and affection rather than defense.
-                  </span>
-                </div>
-
-                <button
-                  onClick={() => handleCopySimScript(simResult.refined_script)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-gold-500 to-gold-400 text-obsidian-950 font-bold text-xs hover:brightness-110 transition-all shrink-0"
-                >
-                  {copiedScript ? (
-                    <>
-                      <Check className="w-3.5 h-3.5" />
-                      <span>Copied!</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>Copy Script</span>
-                    </>
-                  )}
-                </button>
-              </div>
-
-              <p className="text-sm sm:text-base text-zinc-100 font-medium leading-relaxed bg-obsidian-900/90 p-4 rounded-xl border border-white/5">
-                "{simResult.refined_script}"
-              </p>
-
-              {simResult.hinglish_alternative && (
-                <div className="p-3.5 rounded-xl bg-obsidian-900/60 border border-rose-500/20 text-xs sm:text-sm text-zinc-200 leading-relaxed">
-                  <span className="text-[10px] uppercase font-semibold text-rose-300 block mb-1">
-                    Hinglish Natural Conversation
-                  </span>
-                  "{simResult.hinglish_alternative}"
-                </div>
-              )}
-            </div>
-
-            {/* Coaching Tips */}
-            <div className="rounded-xl bg-obsidian-950/80 p-4 border border-white/5 space-y-2">
-              <span className="text-xs font-semibold text-zinc-300 flex items-center gap-1.5">
-                <Lightbulb className="w-3.5 h-3.5 text-gold-400" />
-                Coach's Behavioral Tips for Delivery:
-              </span>
-              <ul className="space-y-1.5 text-xs text-zinc-300">
-                {simResult.coaching_tips.map((tip, idx) => (
-                  <li key={idx} className="flex items-start gap-2">
-                    <span className="w-1.5 h-1.5 rounded-full bg-gold-400 mt-1.5 shrink-0" />
-                    <span>{tip}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            {/* Action Row */}
-            <div className="pt-3 border-t border-white/5 flex flex-col sm:flex-row items-center justify-between gap-3">
-              <span className="text-xs text-zinc-400">
-                Practicing before speaking protects your bond from accidental wounds.
-              </span>
-
-              {!hasLoggedPractice ? (
-                <button
-                  onClick={handleLogPracticeToScore}
-                  className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-gold-500/20 border border-gold-400 text-gold-300 font-semibold text-xs sm:text-sm hover:bg-gold-500/30 transition-all flex items-center justify-center gap-2"
-                >
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Log Practice (+6 Clarity on Home)</span>
-                </button>
-              ) : (
-                <div className="flex items-center gap-2 text-xs text-emerald-400 font-medium">
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Logged to your Relationship Alignment Score!</span>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-      </section>
+      <ConversationSimulator
+        onLogPractice={({ originalText, softenedText, hinglishText }) => {
+          recordRewrite({
+            originalText,
+            softenedText,
+            hinglishText,
+            antidoteUsed: "Conversation Simulation & Practice",
+            heatLevelReduced: 60,
+          });
+        }}
+        onToast={showToast}
+      />
 
       {/* ========================================================================= */}
       {/* MODULE 3: VIRAL "COUPLE LOVE DNA" CARD GENERATOR */}
