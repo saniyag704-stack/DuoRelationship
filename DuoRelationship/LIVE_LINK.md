@@ -6,7 +6,7 @@
 
 ## 🚀 Live Public Links:
 1. **Active Live Link (Mobile & WhatsApp Share):**
-   - 🔗 **URL:** https://surgery-forty-mayor-peter.trycloudflare.com
+   - 🔗 **URL:** https://furthermore-proven-flex-fires.trycloudflare.com
    - 📱 Mobile, WhatsApp In-App Browser, iPhone, Android, PC sabhi par active hai.
 
 2. **Permanent 24/7 Cloud Hosting (Auto-updates on Git Push):**
