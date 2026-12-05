@@ -348,7 +348,7 @@ export function ConversationSimulator({
   const hasRepliedAtLeastOnce = messages.some((m) => m.from === "me");
 
   return (
-    <section className="space-y-4 pt-4 border-t border-white/5">
+    <section id="simulator-module" className="space-y-4 pt-4 border-t border-white/5 scroll-mt-20">
       {/* Header + Language Toggle + Reset */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>

@@ -2,7 +2,6 @@
 
 import React from "react";
 import { useRelationship } from "@/context/RelationshipContext";
-import { EmptyStateBanner } from "@/components/home/EmptyStateBanner";
 import { EmotionalAlignmentMeter } from "@/components/home/EmotionalAlignmentMeter";
 import { PrimaryDecodeAction } from "@/components/home/PrimaryDecodeAction";
 import { DailyMicroHabitCard } from "@/components/home/DailyMicroHabitCard";
@@ -11,11 +10,10 @@ import { QuickStatsRow } from "@/components/home/QuickStatsRow";
 import { DecodePreview } from "@/components/decode/DecodePreview";
 import { SoftenerPreview } from "@/components/rewrite/SoftenerPreview";
 import { SyncPreview } from "@/components/sync/SyncPreview";
-
 import { SecurityBadge } from "@/components/layout/SecurityBadge";
 
 export default function HomeDashboard() {
-  const { activeTab, hasRealActivity, isHydrated } = useRelationship();
+  const { activeTab, state, isHydrated } = useRelationship();
 
   if (!isHydrated) {
     return (
@@ -38,28 +36,35 @@ export default function HomeDashboard() {
     return <SyncPreview />;
   }
 
-  // Default: Home Tab (Relationship Pulse & Daily Connection)
+  const greeting =
+    state.language === "hi"
+      ? `नमस्ते${state.userName ? `, ${state.userName}` : ""} 🤍`
+      : state.language === "hinglish"
+      ? `Hey${state.userName ? ` ${state.userName}` : ""} 🤍`
+      : `Welcome back${state.userName ? `, ${state.userName}` : ""} 🤍`;
+
+  // Clean, Couple-First Home Dashboard
   return (
-    <div className="space-y-6 sm:space-y-8 pb-24">
-      {/* Prominent Trust-First Architecture Security Badge */}
-      <SecurityBadge />
+    <div className="space-y-6 pb-24">
+      {/* Compact Greeting + Single Trust Pill */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm sm:text-base font-medium text-zinc-200">{greeting}</p>
+        <SecurityBadge variant="compact" />
+      </div>
 
-      {/* If Brand New User: Show Non-Fake Honest Welcome State */}
-      {!hasRealActivity && <EmptyStateBanner />}
-
-      {/* Dynamic Emotional Alignment Meter */}
-      <EmotionalAlignmentMeter />
-
-      {/* Primary Action Card: 8-second Decode Chat Screenshot */}
+      {/* Hero + 4 Instant Couple Situation Cards */}
       <PrimaryDecodeAction />
 
-      {/* Daily Micro-Habit (Connection Vitamin) */}
+      {/* Daily 1-Minute Couple Connection Ritual */}
       <DailyMicroHabitCard />
 
-      {/* Weekly Vibe & Chemistry Report (Shareable Love DNA Cards) */}
+      {/* Warm Emotional Alignment Meter */}
+      <EmotionalAlignmentMeter />
+
+      {/* Shareable Couple Vibe Preview */}
       <WeeklyVibeReport />
 
-      {/* Real Activity & Statistics */}
+      {/* Real Activity Stats (appears cleanly once user has activity) */}
       <QuickStatsRow />
     </div>
   );
