@@ -6,7 +6,7 @@
 
 ## 🚀 Live Public Links:
 1. **Active Live Link (Mobile & WhatsApp Share):**
-   - 🔗 **URL:** https://ensure-escape-movements-roberts.trycloudflare.com
+   - 🔗 **URL:** https://sec-clients-framed-glass.trycloudflare.com
    - 📱 Mobile, WhatsApp In-App Browser, iPhone, Android, PC sabhi par active hai.
 
 2. **Permanent 24/7 Cloud Hosting (Auto-updates on Git Push):**
