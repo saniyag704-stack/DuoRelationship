@@ -36,6 +36,7 @@ interface RelationshipContextType {
   ) => void;
   recordRewrite: (rewrite: Partial<RewriteAnalysis>) => void;
   setLanguage: (lang: Language) => void;
+  setCoupleNames: (userName: string, partnerName: string) => void;
   resetToEmptyState: () => void;
   loadInteractiveDemo: () => void;
   openDecodeWithSample: (sampleId: string) => void;
@@ -297,6 +298,17 @@ export function RelationshipProvider({ children }: { children: React.ReactNode }
     [updateStateAndPersist]
   );
 
+  const setCoupleNames = useCallback(
+    (userName: string, partnerName: string) => {
+      updateStateAndPersist((prev) => ({
+        ...prev,
+        userName: userName.trim(),
+        partnerName: partnerName.trim(),
+      }));
+    },
+    [updateStateAndPersist]
+  );
+
   const resetToEmptyState = useCallback(() => {
     if (typeof window !== "undefined") {
       localStorage.removeItem("duo_relationship_state_v1");
@@ -403,6 +415,7 @@ export function RelationshipProvider({ children }: { children: React.ReactNode }
         recordDecode,
         recordRewrite,
         setLanguage,
+        setCoupleNames,
         resetToEmptyState,
         loadInteractiveDemo,
         openDecodeWithSample,

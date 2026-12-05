@@ -2,7 +2,16 @@
 
 import React, { useState } from "react";
 import { useRelationship } from "@/context/RelationshipContext";
-import { CheckCircle2, Circle, Clock, Sparkles, RefreshCw, BrainCircuit, Heart } from "lucide-react";
+import {
+  CheckCircle2,
+  Circle,
+  Clock,
+  Sparkles,
+  RefreshCw,
+  BrainCircuit,
+  Heart,
+  Share2,
+} from "lucide-react";
 import confetti from "canvas-confetti";
 
 export function DailyMicroHabitCard() {
@@ -26,10 +35,18 @@ export function DailyMicroHabitCard() {
     toggleDailyHabit();
   };
 
+  const handleShareRitual = () => {
+    if (typeof window === "undefined") return;
+    const partnerGreeting = state.partnerName ? `Hey ${state.partnerName} 🤍` : "Hey love 🤍";
+    const text = `${partnerGreeting} Let's try today's 1-minute DUO couple ritual together: "${habit.title}" — ${habit.actionPrompt}`;
+    const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
+    window.open(url, "_blank");
+  };
+
   return (
-    <div className="relative overflow-hidden rounded-2xl bg-obsidian-900/90 border border-gold-500/20 p-5 sm:p-6 shadow-luxury-card backdrop-blur-md">
+    <div className="relative overflow-hidden rounded-3xl bg-obsidian-900/90 border border-gold-500/20 p-5 sm:p-6 shadow-luxury-card backdrop-blur-md">
       <div className="flex items-start justify-between gap-4 mb-3">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-xl bg-gold-500/10 border border-gold-500/25 flex items-center justify-center text-gold-400">
             <Heart className="w-4 h-4 fill-gold-400/20" />
           </div>
@@ -48,20 +65,32 @@ export function DailyMicroHabitCard() {
           </div>
         </div>
 
-        {/* Shuffle / Next habit button */}
-        <button
-          onClick={rotateDailyHabit}
-          className="p-1.5 rounded-lg text-zinc-400 hover:text-gold-300 hover:bg-white/5 transition-colors"
-          title="Try another connection vitamin"
-        >
-          <RefreshCw className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleShareRitual}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-500/10 border border-rose-400/25 text-[11px] font-medium text-rose-200 hover:bg-rose-500/20 transition-colors"
+            title="Share today's couple ritual with your partner"
+          >
+            <Share2 className="w-3 h-3" />
+            <span className="hidden xs:inline">Share with Partner</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={rotateDailyHabit}
+            className="p-1.5 rounded-lg text-zinc-400 hover:text-gold-300 hover:bg-white/5 transition-colors"
+            title="Try another connection vitamin"
+          >
+            <RefreshCw className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       {/* Main Action Prompt Box */}
       <div
         onClick={handleToggle}
-        className={`cursor-pointer rounded-xl p-4 sm:p-5 border transition-all duration-300 ${
+        className={`cursor-pointer rounded-2xl p-4 sm:p-5 border transition-all duration-300 ${
           habit.completed
             ? "bg-emerald-950/20 border-emerald-500/40 text-zinc-200"
             : "bg-obsidian-850/80 border-white/5 hover:border-gold-500/30 text-zinc-200"
@@ -81,7 +110,11 @@ export function DailyMicroHabitCard() {
           </button>
 
           <div className="flex-1">
-            <p className={`text-sm sm:text-base leading-relaxed ${habit.completed ? "line-through text-zinc-400" : "font-normal"}`}>
+            <p
+              className={`text-sm sm:text-base leading-relaxed ${
+                habit.completed ? "line-through text-zinc-400" : "font-normal"
+              }`}
+            >
               {habit.actionPrompt}
             </p>
 
@@ -89,7 +122,7 @@ export function DailyMicroHabitCard() {
               <div className="flex items-center gap-3">
                 <span className="flex items-center gap-1 text-[11px] text-zinc-400">
                   <Clock className="w-3 h-3" />
-                  {habit.estimatedMinutes} min connection
+                  {habit.estimatedMinutes} min ritual
                 </span>
                 <span className="capitalize text-[11px] px-2 py-0.5 rounded-full bg-white/5 text-gold-300 border border-white/5">
                   {habit.category}
@@ -109,15 +142,16 @@ export function DailyMicroHabitCard() {
       {/* Psychological rationale toggle */}
       <div className="mt-3.5 pt-3 border-t border-white/5">
         <button
+          type="button"
           onClick={() => setShowWhy((prev) => !prev)}
           className="flex items-center gap-1.5 text-xs text-gold-400/90 hover:text-gold-300 transition-colors font-medium"
         >
           <BrainCircuit className="w-3.5 h-3.5" />
-          <span>{showWhy ? "Hide Behavioral Science" : "Why this works (Behavioral Psychology)"}</span>
+          <span>{showWhy ? "Hide Psychology" : "Why couples love this"}</span>
         </button>
 
         {showWhy && (
-          <div className="mt-2 text-xs text-zinc-300 bg-obsidian-950/70 rounded-xl p-3 border border-gold-500/15 leading-relaxed animate-in fade-in duration-200">
+          <div className="mt-2 text-xs text-zinc-300 bg-obsidian-950/70 rounded-xl p-3 border border-gold-500/15 leading-relaxed">
             <p>{habit.psychologicalWhy}</p>
           </div>
         )}
