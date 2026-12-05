@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRelationship } from "@/context/RelationshipContext";
+import { getLocalizedHabit } from "@/lib/constants";
 import {
   CheckCircle2,
   Circle,
@@ -27,6 +28,9 @@ import confetti from "canvas-confetti";
 export function DailyMicroHabitCard() {
   const { state, toggleDailyHabit, rotateDailyHabit } = useRelationship();
   const habit = state.dailyHabit;
+  const lang = state.language;
+  const localized = getLocalizedHabit(habit, lang);
+
   const [showWhy, setShowWhy] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
@@ -36,6 +40,67 @@ export function DailyMicroHabitCard() {
   useEffect(() => {
     setIsMounted(true);
   }, []);
+
+  const copy =
+    lang === "hi"
+      ? {
+          badge: "दैनिक कपल रिचुअल · Relationship Vitamin",
+          today: "(आज)",
+          shareBtn: "शेयर करें",
+          minLabel: "मिनट का पल",
+          done: "आज पूरा हुआ ✨",
+          whyShow: "यह क्यों काम करता है?",
+          whyHide: "छुपाएँ",
+          shareMoreHint: "WhatsApp · Instagram · और भी",
+          modalHeading: "आज का कपल रिचुअल शेयर करें",
+          shareOn: "सीधे शेयर करें",
+          moreApps: "अन्य ऐप्स",
+          downloadPng: "स्टोरी कार्ड डाउनलोड करें (PNG)",
+          copyText: "टेक्स्ट कॉपी करें",
+          copied: "कॉपी हो गया!",
+          copiedNotice: "रिचुअल मैसेज कॉपी हो गया! ✨",
+          instaNotice: "मैसेज कॉपी हो गया! Instagram खुल रहा है — Story या DM में पेस्ट करें ✨",
+          pngNotice: "स्टोरी इमेज डाउनलोड हो गई! Instagram Story या WhatsApp Status पर लगाएँ ✨",
+        }
+      : lang === "hinglish"
+      ? {
+          badge: "Daily Micro-Habit · Relationship Vitamin",
+          today: "(Today)",
+          shareBtn: "Share Ritual",
+          minLabel: "min ritual",
+          done: "Aaj complete hua ✨",
+          whyShow: "Yeh kyun kaam karta hai?",
+          whyHide: "Hide Psychology",
+          shareMoreHint: "WhatsApp · Instagram · More",
+          modalHeading: "Aaj Ka Couple Ritual Share Karein",
+          shareOn: "Abhi Share Karein",
+          moreApps: "More Apps",
+          downloadPng: "Story Card Download (PNG)",
+          copyText: "Copy Text",
+          copied: "Copied!",
+          copiedNotice: "Ritual message copy ho gaya! ✨",
+          instaNotice: "Message copy ho gaya! Instagram khul raha hai — Story ya DM mein paste karein ✨",
+          pngNotice: "Story image download ho gayi! Instagram Story ya WhatsApp Status par lagayein ✨",
+        }
+      : {
+          badge: "Daily Micro-Habit · Relationship Vitamin",
+          today: "(Today)",
+          shareBtn: "Share Ritual",
+          minLabel: "min ritual",
+          done: "Completed today",
+          whyShow: "Why couples love this",
+          whyHide: "Hide Psychology",
+          shareMoreHint: "WhatsApp · Instagram · More",
+          modalHeading: "Share Today's Relationship Vitamin",
+          shareOn: "Share Instantly On",
+          moreApps: "More Apps",
+          downloadPng: "Download Story Card (PNG)",
+          copyText: "Copy Text",
+          copied: "Copied!",
+          copiedNotice: "Ritual message copied to clipboard! ✨",
+          instaNotice: "Copied caption! Opening Instagram — paste in Story or DM ✨",
+          pngNotice: "Story image downloaded! Upload straight to Instagram or WhatsApp Status ✨",
+        };
 
   const handleToggle = () => {
     if (!habit.completed) {
@@ -59,10 +124,11 @@ export function DailyMicroHabitCard() {
         ? window.location.origin
         : "https://github.com/saniyag704-stack/DuoRelationship";
     const params = new URLSearchParams({
-      t: habit.title,
-      m: habit.actionPrompt,
-      c: habit.category,
+      t: localized.title,
+      m: localized.actionPrompt,
+      c: localized.categoryLabel,
       d: String(habit.estimatedMinutes),
+      lang,
     });
     if (state.userName && state.userName !== "You") {
       params.set("from", state.userName);
@@ -74,12 +140,21 @@ export function DailyMicroHabitCard() {
   };
 
   const buildShareText = () => {
-    const partnerGreeting =
-      state.partnerName && state.partnerName !== "Partner"
-        ? `Hey ${state.partnerName} 🤍`
-        : "Hey love 🤍";
+    const hasCustomPartner = state.partnerName && state.partnerName !== "Partner";
     const appUrl = getShareUrl();
-    return `${partnerGreeting} Let's try today's DUO Couple Ritual together ✨\n\n"${habit.title}"\n${habit.actionPrompt}\n\nOpen this Couple Ritual: ${appUrl}`;
+
+    if (lang === "hi") {
+      const greeting = hasCustomPartner ? `${state.partnerName} 🤍` : "प्रिय 🤍";
+      return `${greeting} चलो आज का यह प्यारा DUO कपल पल साथ निभाएँ ✨\n\n"${localized.title}"\n${localized.actionPrompt}\n\nयह कपल कार्ड खोलें: ${appUrl}`;
+    }
+
+    if (lang === "hinglish") {
+      const greeting = hasCustomPartner ? `Hey ${state.partnerName} 🤍` : "Hey jaan 🤍";
+      return `${greeting} Aaj ka yeh chhota sa DUO couple ritual saath try karein ✨\n\n"${localized.title}"\n${localized.actionPrompt}\n\nYeh Couple Ritual kholo: ${appUrl}`;
+    }
+
+    const greeting = hasCustomPartner ? `Hey ${state.partnerName} 🤍` : "Hey love 🤍";
+    return `${greeting} Let's try today's DUO Couple Ritual together ✨\n\n"${localized.title}"\n${localized.actionPrompt}\n\nOpen this Couple Ritual: ${appUrl}`;
   };
 
   const showNotice = (msg: string) => {
@@ -91,7 +166,7 @@ export function DailyMicroHabitCard() {
     try {
       await navigator.clipboard.writeText(buildShareText());
       setCopiedShare(true);
-      showNotice("Ritual message copied to clipboard! ✨");
+      showNotice(copy.copiedNotice);
       setTimeout(() => setCopiedShare(false), 2000);
       return true;
     } catch {
@@ -107,7 +182,7 @@ export function DailyMicroHabitCard() {
 
   const handleInstagramShare = async () => {
     await copyShareText();
-    showNotice("Copied caption! Opening Instagram — paste in Story or DM ✨");
+    showNotice(copy.instaNotice);
     window.open("https://www.instagram.com/", "_blank", "noopener,noreferrer");
   };
 
@@ -120,7 +195,12 @@ export function DailyMicroHabitCard() {
   };
 
   const handleXShare = () => {
-    const shortText = `Today's 1-min couple ritual on DUO 🤍: "${habit.title}" — ${habit.actionPrompt}`;
+    const shortText =
+      lang === "hi"
+        ? `आज का 1-मिनट कपल पल (DUO 🤍): "${localized.title}"`
+        : lang === "hinglish"
+        ? `Aaj ka 1-min couple ritual on DUO 🤍: "${localized.title}"`
+        : `Today's 1-min couple ritual on DUO 🤍: "${localized.title}"`;
     const url = `https://twitter.com/intent/tweet?text=${encodeURIComponent(shortText)}&url=${encodeURIComponent(
       getShareUrl()
     )}`;
@@ -138,7 +218,7 @@ export function DailyMicroHabitCard() {
     if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
       try {
         await navigator.share({
-          title: `DUO Couple Ritual · ${habit.title}`,
+          title: `DUO · ${localized.title}`,
           text: buildShareText(),
           url: getShareUrl(),
         });
@@ -170,12 +250,20 @@ export function DailyMicroHabitCard() {
     ctx.strokeRect(56, 56, 968, 1238);
 
     ctx.fillStyle = "#EED795";
-    ctx.font = "bold 30px Georgia, serif";
-    ctx.fillText("DUO · DAILY COUPLE RITUAL", 110, 160);
+    ctx.font = "bold 30px Georgia, 'Noto Sans Devanagari', sans-serif";
+    ctx.fillText(
+      lang === "hi" ? "DUO · दैनिक कपल पल" : "DUO · DAILY COUPLE RITUAL",
+      110,
+      160
+    );
 
     ctx.fillStyle = "#F0A8BA";
-    ctx.font = "600 24px system-ui, sans-serif";
-    ctx.fillText(`${habit.category.toUpperCase()} · ${habit.estimatedMinutes} MIN CONNECTION`, 110, 215);
+    ctx.font = "600 24px system-ui, 'Noto Sans Devanagari', sans-serif";
+    ctx.fillText(
+      `${localized.categoryLabel.toUpperCase()} · ${habit.estimatedMinutes} ${copy.minLabel.toUpperCase()}`,
+      110,
+      215
+    );
 
     const wrapLines = (text: string, maxWidth: number, font: string) => {
       ctx.font = font;
@@ -196,7 +284,11 @@ export function DailyMicroHabitCard() {
     };
 
     ctx.fillStyle = "#F4F4F5";
-    const titleLines = wrapLines(habit.title, 850, "bold 54px Georgia, serif");
+    const titleLines = wrapLines(
+      localized.title,
+      850,
+      "bold 52px Georgia, 'Noto Sans Devanagari', sans-serif"
+    );
     let y = 345;
     for (const line of titleLines) {
       ctx.fillText(line, 110, y);
@@ -205,21 +297,33 @@ export function DailyMicroHabitCard() {
 
     y += 38;
     ctx.fillStyle = "#EED795";
-    const promptLines = wrapLines(`"${habit.actionPrompt}"`, 850, "400 36px Georgia, serif");
+    const promptLines = wrapLines(
+      `"${localized.actionPrompt}"`,
+      850,
+      "400 35px Georgia, 'Noto Sans Devanagari', sans-serif"
+    );
     for (const line of promptLines) {
       ctx.fillText(line, 110, y);
       y += 54;
     }
 
     ctx.fillStyle = "#A1A1AA";
-    ctx.font = "500 26px system-ui, sans-serif";
-    ctx.fillText("🔒 100% Private Couple Sanctuary · Try DUO together", 110, 1210);
+    ctx.font = "500 26px system-ui, 'Noto Sans Devanagari', sans-serif";
+    ctx.fillText(
+      lang === "hi"
+        ? "🔒 100% प्राइवेट कपल स्पेस · DUO पर साथ जुड़ें"
+        : lang === "hinglish"
+        ? "🔒 100% Private Couple Space · DUO par saath try karein"
+        : "🔒 100% Private Couple Sanctuary · Try DUO together",
+      110,
+      1210
+    );
 
     const link = document.createElement("a");
     link.download = "duo-daily-ritual-story.png";
     link.href = canvas.toDataURL("image/png");
     link.click();
-    showNotice("Story image downloaded! Upload straight to Instagram or WhatsApp Status ✨");
+    showNotice(copy.pngNotice);
   };
 
   const shareModal =
@@ -248,20 +352,20 @@ export function DailyMicroHabitCard() {
               <div className="space-y-1 pr-8">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-gold-400 flex items-center gap-1.5">
                   <Heart className="w-3.5 h-3.5 text-rose-400 fill-rose-400" />
-                  <span>Share Today's Relationship Vitamin</span>
+                  <span>{copy.modalHeading}</span>
                 </span>
                 <h3 className="font-serif text-lg sm:text-2xl font-bold text-zinc-100 leading-snug">
-                  {habit.title}
+                  {localized.title}
                 </h3>
               </div>
 
-              {/* Responsive Preview Card */}
+              {/* Localized Preview Card */}
               <div className="rounded-2xl bg-gradient-to-br from-obsidian-950 via-obsidian-900 to-rose-950/40 border border-gold-500/25 p-3.5 sm:p-4 space-y-2">
                 <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed italic">
-                  "{habit.actionPrompt}"
+                  "{localized.actionPrompt}"
                 </p>
                 <span className="text-[10px] uppercase tracking-wider text-gold-300 block">
-                  {habit.category} · {habit.estimatedMinutes} min couple connection
+                  {localized.categoryLabel} · {habit.estimatedMinutes} {copy.minLabel}
                 </span>
               </div>
 
@@ -271,10 +375,10 @@ export function DailyMicroHabitCard() {
                 </div>
               )}
 
-              {/* Responsive Social Media Grid: 2 cols on mobile & PC cleanly padded */}
+              {/* Responsive Social Media Grid */}
               <div className="space-y-2">
                 <p className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">
-                  Share Instantly On
+                  {copy.shareOn}
                 </p>
 
                 <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
@@ -345,7 +449,7 @@ export function DailyMicroHabitCard() {
                   >
                     <span className="flex items-center gap-1.5 sm:gap-2 min-w-0">
                       <Sparkles className="w-4 h-4 text-gold-300 shrink-0" />
-                      <span className="truncate">More Apps</span>
+                      <span className="truncate">{copy.moreApps}</span>
                     </span>
                     <Share2 className="w-3.5 h-3.5 opacity-75 shrink-0" />
                   </button>
@@ -360,7 +464,7 @@ export function DailyMicroHabitCard() {
                   className="w-full sm:flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-gold-500 to-rose-400 text-obsidian-950 font-bold text-xs hover:brightness-110 transition-all"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>Download Story Card (PNG)</span>
+                  <span>{copy.downloadPng}</span>
                 </button>
 
                 <button
@@ -371,12 +475,12 @@ export function DailyMicroHabitCard() {
                   {copiedShare ? (
                     <>
                       <Check className="w-3.5 h-3.5 text-emerald-400" />
-                      <span>Copied!</span>
+                      <span>{copy.copied}</span>
                     </>
                   ) : (
                     <>
                       <Copy className="w-3.5 h-3.5" />
-                      <span>Copy Text</span>
+                      <span>{copy.copyText}</span>
                     </>
                   )}
                 </button>
@@ -398,14 +502,14 @@ export function DailyMicroHabitCard() {
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-gold-400">
-                  Daily Micro-Habit · Relationship Vitamin
+                  {copy.badge}
                 </span>
                 <span className="text-[10px] text-zinc-400 font-light hidden sm:inline">
-                  (Today)
+                  {copy.today}
                 </span>
               </div>
               <h4 className="font-serif text-base sm:text-xl text-zinc-100 font-medium leading-snug">
-                {habit.title}
+                {localized.title}
               </h4>
             </div>
           </div>
@@ -418,7 +522,7 @@ export function DailyMicroHabitCard() {
               title="Share on WhatsApp, Instagram & Social Media"
             >
               <Share2 className="w-3.5 h-3.5 text-rose-300" />
-              <span>Share Ritual</span>
+              <span>{copy.shareBtn}</span>
             </button>
 
             <button
@@ -460,23 +564,23 @@ export function DailyMicroHabitCard() {
                   habit.completed ? "line-through text-zinc-400" : "font-normal"
                 }`}
               >
-                {habit.actionPrompt}
+                {localized.actionPrompt}
               </p>
 
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
                 <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                   <span className="flex items-center gap-1 text-[11px] text-zinc-400">
                     <Clock className="w-3 h-3" />
-                    {habit.estimatedMinutes} min ritual
+                    {habit.estimatedMinutes} {copy.minLabel}
                   </span>
                   <span className="capitalize text-[11px] px-2 py-0.5 rounded-full bg-white/5 text-gold-300 border border-white/5">
-                    {habit.category}
+                    {localized.categoryLabel}
                   </span>
                 </div>
 
                 {habit.completed && (
                   <span className="text-[11px] font-medium text-emerald-400 flex items-center gap-1">
-                    <Sparkles className="w-3 h-3" /> Completed today
+                    <Sparkles className="w-3 h-3" /> {copy.done}
                   </span>
                 )}
               </div>
@@ -492,7 +596,7 @@ export function DailyMicroHabitCard() {
             className="flex items-center gap-1.5 text-xs text-gold-400/90 hover:text-gold-300 transition-colors font-medium"
           >
             <BrainCircuit className="w-3.5 h-3.5" />
-            <span>{showWhy ? "Hide Psychology" : "Why couples love this"}</span>
+            <span>{showWhy ? copy.whyHide : copy.whyShow}</span>
           </button>
 
           <button
@@ -501,13 +605,13 @@ export function DailyMicroHabitCard() {
             className="text-[11px] text-rose-300 hover:text-rose-200 font-medium inline-flex items-center gap-1"
           >
             <Share2 className="w-3 h-3" />
-            <span>WhatsApp · Instagram · More</span>
+            <span>{copy.shareMoreHint}</span>
           </button>
         </div>
 
         {showWhy && (
           <div className="mt-2.5 text-xs text-zinc-300 bg-obsidian-950/70 rounded-xl p-3 border border-gold-500/15 leading-relaxed">
-            <p>{habit.psychologicalWhy}</p>
+            <p>{localized.psychologicalWhy}</p>
           </div>
         )}
       </div>

@@ -143,3 +143,125 @@ Partner: "Phir shaam ko kya program hai hamara? Ya phir se phone mein lage rahog
     subtext: "'Phir se phone mein lage rahoge?' is an affectionate bid for undivided attention and romance after an exhausting workday.",
   },
 ];
+
+type LocalizedHabitTranslation = {
+  title: string;
+  actionPrompt: string;
+  psychologicalWhy: string;
+};
+
+const HABIT_TRANSLATIONS: Record<
+  string,
+  Record<"hinglish" | "hi", LocalizedHabitTranslation>
+> = {
+  "The 10-Second Voice Tone Shift": {
+    hinglish: {
+      title: "10-Second Pyaar Bhari Voice Note",
+      actionPrompt:
+        "Aaj text bhejne ke bajay ek 10-second ki pyaar bhari voice note bhejo. Unhe aapki aawaz mein apnapan aur warmth sunai degi, confusion nahi hoga 🤍",
+      psychologicalWhy:
+        "Text messages mein aawaz ka pyaar aur tone chhup jaata hai, jisse partner ko aksar rukhapan lag sakta hai — ek chhoti voice note dil ko turant sukoon deti hai.",
+    },
+    hi: {
+      title: "10 सेकंड का प्यार भरा वॉइस नोट",
+      actionPrompt:
+        "आज टेक्स्ट मैसेज की जगह 10 सेकंड का एक प्यार भरा वॉइस नोट भेजें। शब्दों की जगह आपकी आवाज़ की मिठास उनके दिल को सुकून देगी 🤍",
+      psychologicalWhy:
+        "लिखे हुए टेक्स्ट में आवाज़ का स्नेह और भाव गायब हो जाते हैं, जिससे ग़लतफ़हमी होती है — छोटी सी आवाज़ रिश्ते में तुरंत अपनापन लाती है।",
+    },
+  },
+  "Unsolicited Micro-Appreciation": {
+    hinglish: {
+      title: "Chhoti Si Dil Se Tareef",
+      actionPrompt:
+        "Partner ki kisi ek chhoti si mehnat ka shukriya bolo jo woh roz chup-chaap aapke liye karte hain — chahe woh ghar sambhalna ho ya aapko shant rakhna 💛",
+      psychologicalWhy:
+        "Dr. Gottman ki research kehti hai ki khushhaal couples har negative pal ke badle 5 positive pyaar bhare pal banate hain — chhoti tareef dil bhar deti hai.",
+    },
+    hi: {
+      title: "बिना कहे दिल से तारीफ़",
+      actionPrompt:
+        "अपने साथी के किसी ऐसे छोटे काम की तारीफ़ करें जो वे चुपचाप रोज़ करते हैं — चाहे दिन भर की थकान के बाद मुस्कुराना हो या आपकी फ़िक्र करना 💛",
+      psychologicalWhy:
+        "रिश्तों की शोध कहती है कि खुशहाल जोड़ियाँ रोज़ छोटी-छोटी सकारात्मक बातों से प्यार का भरोसा मज़बूत करती हैं — सच्ची तारीफ़ मन को जोड़ती है।",
+    },
+  },
+  "Curiosity Over Assumption": {
+    hinglish: {
+      title: "Sawaal Pyaar Se, Guess Nahi",
+      actionPrompt:
+        "Aaj unse pyaar se poochho: 'Aaj tumhare din ka sabse heavy ya thakaane wala hissa kya tha?' — aur bina advice diye bas 2 minute dil se suno 🫂",
+      psychologicalWhy:
+        "Bina beech mein toke ya solution diye sunna partner ko sabse zyada safe aur samjha hua mehsoos karata hai.",
+    },
+    hi: {
+      title: "अंदाज़ा नहीं, प्यार से पूछना",
+      actionPrompt:
+        "आज उनसे प्यार से पूछें: 'आज तुम्हारे दिन का सबसे थकाने वाला पल क्या था?' — और बिना कोई सलाह दिए बस 2 मिनट पूरे मन से सुनें 🫂",
+      psychologicalWhy:
+        "बिना टोके और बिना तुरंत समाधान दिए सुनना साथी को सबसे ज़्यादा सुरक्षित और समझा हुआ महसूस कराता है।",
+    },
+  },
+  "The Evening Transition Anchor": {
+    hinglish: {
+      title: "Shaam Ka 6-Second Pyaar Bhara Hug",
+      actionPrompt:
+        "Dinner ya phone mein lagne se pehle, bas 6 second ka ek pyaara hug do ya 3 gehri saanson tak unka haath pyaar se thaamo 🤍",
+      psychologicalWhy:
+        "6-second ka warm hug ya haath thaamna din bhar ka stress kam karta hai aur dimaag mein pyaar aur sukoon ke hormones badhata hai.",
+    },
+    hi: {
+      title: "शाम का 6 सेकंड का सुकून भरा गले लगना",
+      actionPrompt:
+        "रात के काम या फ़ोन देखने से पहले, बस 6 सेकंड के लिए प्यार से गले लगें या 3 गहरी साँसों तक उनका हाथ थामे रहें 🤍",
+      psychologicalWhy:
+        "6 सेकंड का स्नेह भरा स्पर्श दिन भर का तनाव घटाता है और मन में सुरक्षा व प्यार के भाव तुरंत जगाता है।",
+    },
+  },
+  "The Low-Stakes Vulnerability Bid": {
+    hinglish: {
+      title: "Bina Expectation Pyaara Khayal",
+      actionPrompt:
+        "Unhe bina kisi pressure ke ek sweet random yaad ya khayal bhejo: 'Abhi tumhari yaad aayi aur hamara woh funny moment yaad aa gaya ✨'",
+      psychologicalWhy:
+        "Bina kisi demand ke bheja gaya chhota sa pyaar bhara message rishte mein playfulness aur apnapan zinda rakhta hai.",
+    },
+    hi: {
+      title: "बिना उम्मीद का प्यारा संदेश",
+      actionPrompt:
+        "बिना किसी शिकायत या तुरंत जवाब की उम्मीद के एक प्यारी बात भेजें: 'अभी अचानक तुम्हारा और हमारी उस हँसी का ख़्याल आ गया ✨'",
+      psychologicalWhy:
+        "बिना दबाव के भेजा गया छोटा सा स्नेह भरा संदेश रिश्ते में ताज़गी और अपनापन बनाए रखता है।",
+    },
+  },
+};
+
+export function getLocalizedHabit(
+  habit: Omit<DailyHabit, "id" | "completed" | "dateKey" | "completedAt">,
+  lang: "en" | "hi" | "hinglish"
+) {
+  if (lang === "en") {
+    return {
+      title: habit.title,
+      actionPrompt: habit.actionPrompt,
+      psychologicalWhy: habit.psychologicalWhy,
+      categoryLabel: habit.category,
+    };
+  }
+
+  const entry = HABIT_TRANSLATIONS[habit.title]?.[lang];
+  const categoryMap: Record<string, Record<"hinglish" | "hi", string>> = {
+    attunement: { hinglish: "Apnapan", hi: "अपनापन" },
+    appreciation: { hinglish: "Tareef & Pyaar", hi: "तारीफ़ और प्यार" },
+    vulnerability: { hinglish: "Dil Ki Baat", hi: "दिल की बात" },
+    playfulness: { hinglish: "Masti & Pyaar", hi: "हँसी-ख़ुशी" },
+    boundary: { hinglish: "Samajh", hi: "समझ" },
+  };
+
+  return {
+    title: entry?.title ?? habit.title,
+    actionPrompt: entry?.actionPrompt ?? habit.actionPrompt,
+    psychologicalWhy: entry?.psychologicalWhy ?? habit.psychologicalWhy,
+    categoryLabel: categoryMap[habit.category]?.[lang] ?? habit.category,
+  };
+}
