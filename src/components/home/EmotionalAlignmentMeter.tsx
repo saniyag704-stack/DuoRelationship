@@ -66,7 +66,7 @@ export function EmotionalAlignmentMeter() {
     lang === "hi" ? "10 सेकंड में शुरू करें" : lang === "hinglish" ? "Abhi Shuru Karein" : "Start 10-Sec Check";
 
   return (
-    <div className="relative overflow-hidden rounded-3xl bg-gradient-to-b from-obsidian-900/95 via-obsidian-850 to-obsidian-900/90 border border-gold-500/20 p-5 sm:p-6 shadow-luxury-card backdrop-blur-md">
+    <div className="relative overflow-hidden rounded-3xl bg-gradient-to-b from-obsidian-900/95 via-obsidian-850 to-obsidian-900/90 border border-gold-500/20 p-4 sm:p-6 shadow-luxury-card backdrop-blur-md">
       <div className="flex flex-col md:flex-row items-center justify-between gap-6 relative z-10">
         {/* Left: Warm Visual Gauge */}
         <div className="flex flex-col sm:flex-row items-center gap-5">
@@ -190,7 +190,7 @@ export function EmotionalAlignmentMeter() {
           <button
             type="button"
             onClick={() => setActiveTab("decode")}
-            className="shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gold-500/15 border border-gold-500/35 text-gold-200 text-xs font-semibold hover:bg-gold-500/25 transition-all"
+            className="w-full md:w-auto shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gold-500/15 border border-gold-500/35 text-gold-200 text-xs font-semibold hover:bg-gold-500/25 transition-all"
           >
             <span>{ctaLabel}</span>
             <ArrowRight className="w-3.5 h-3.5" />

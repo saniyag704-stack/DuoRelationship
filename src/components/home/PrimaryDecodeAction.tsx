@@ -258,40 +258,40 @@ export function PrimaryDecodeAction() {
   return (
     <div className="space-y-5">
       {/* Main Emotional Hero + Live Before/After Magic */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-obsidian-900 via-obsidian-850 to-rose-950/35 border border-gold-500/30 p-6 sm:p-8 shadow-luxury-card">
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-obsidian-900 via-obsidian-850 to-rose-950/35 border border-gold-500/30 p-4 sm:p-6 lg:p-8 shadow-luxury-card">
         <div className="absolute -top-14 -right-14 w-72 h-72 bg-rose-500/12 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute -bottom-16 left-1/3 w-64 h-64 bg-gold-500/10 rounded-full blur-3xl pointer-events-none" />
 
-        <div className="relative z-10 grid lg:grid-cols-[1.2fr,0.9fr] gap-6 items-center">
-          <div className="space-y-4">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-500/15 border border-rose-400/30 text-rose-200 text-[11px] font-semibold tracking-wide">
-              <Sparkles className="w-3.5 h-3.5 text-gold-400" />
+        <div className="relative z-10 grid grid-cols-1 lg:grid-cols-[1.2fr,0.9fr] gap-5 lg:gap-7 items-center">
+          <div className="space-y-3.5 sm:space-y-4">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-500/15 border border-rose-400/30 text-rose-200 text-[10px] sm:text-[11px] font-semibold tracking-wide">
+              <Sparkles className="w-3.5 h-3.5 text-gold-400 shrink-0" />
               <span>{copy.pill}</span>
             </div>
 
-            <h1 className="font-serif text-2xl sm:text-4xl text-zinc-100 font-semibold tracking-wide leading-tight">
+            <h1 className="font-serif text-2xl sm:text-3xl lg:text-4xl text-zinc-100 font-semibold tracking-wide leading-tight">
               {copy.headline}
             </h1>
 
-            <p className="text-sm text-zinc-300 leading-relaxed max-w-xl">{copy.subtext}</p>
+            <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed max-w-xl">{copy.subtext}</p>
 
-            <div className="flex flex-wrap items-center gap-3 pt-1">
+            <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3 pt-1">
               <button
                 type="button"
                 onClick={() => setActiveTab("decode")}
-                className="relative group/btn px-6 py-3.5 rounded-2xl bg-gradient-to-r from-rose-500 via-gold-500 to-gold-400 text-obsidian-950 font-bold text-sm tracking-wide shadow-gold-glow hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center gap-2.5 border border-gold-200/40"
+                className="relative group/btn w-full sm:w-auto justify-center px-5 sm:px-6 py-3.5 rounded-2xl bg-gradient-to-r from-rose-500 via-gold-500 to-gold-400 text-obsidian-950 font-bold text-sm tracking-wide shadow-gold-glow hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center gap-2.5 border border-gold-200/40"
               >
-                <Heart className="w-4 h-4 text-obsidian-950 fill-obsidian-950" />
+                <Heart className="w-4 h-4 text-obsidian-950 fill-obsidian-950 shrink-0" />
                 <span>{copy.primaryCta}</span>
-                <ArrowRight className="w-4 h-4 group-hover/btn:translate-x-1 transition-transform" />
+                <ArrowRight className="w-4 h-4 group-hover/btn:translate-x-1 transition-transform shrink-0" />
               </button>
 
               <button
                 type="button"
                 onClick={() => openDecodeWithSample("chat-sample-dry-reply")}
-                className="inline-flex items-center gap-2 px-4 py-3.5 rounded-2xl bg-obsidian-950/75 border border-gold-500/25 text-gold-200 text-xs sm:text-sm font-medium hover:bg-gold-500/10 hover:border-gold-400/45 transition-all"
+                className="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-4 py-3 sm:py-3.5 rounded-2xl bg-obsidian-950/75 border border-gold-500/25 text-gold-200 text-xs sm:text-sm font-medium hover:bg-gold-500/10 hover:border-gold-400/45 transition-all"
               >
-                <MessageSquareQuote className="w-4 h-4 text-gold-400" />
+                <MessageSquareQuote className="w-4 h-4 text-gold-400 shrink-0" />
                 <span>{copy.sampleCta}</span>
               </button>
             </div>

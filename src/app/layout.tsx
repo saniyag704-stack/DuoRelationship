@@ -39,7 +39,7 @@ export default function RootLayout({
           </div>
 
           <Header />
-          <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+          <main className="flex-1 max-w-5xl w-full mx-auto px-3.5 sm:px-6 py-5 sm:py-8 overflow-x-hidden">
             {children}
           </main>
           <BottomNav />

@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useRelationship } from "@/context/RelationshipContext";
 import {
   CheckCircle2,
@@ -30,6 +31,11 @@ export function DailyMicroHabitCard() {
   const [showShareModal, setShowShareModal] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
+  const [isMounted, setIsMounted] = useState(false);
+
+  useEffect(() => {
+    setIsMounted(true);
+  }, []);
 
   const handleToggle = () => {
     if (!habit.completed) {
@@ -139,7 +145,6 @@ export function DailyMicroHabitCard() {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    // Luxury Obsidian + Rose + Gold background
     const grad = ctx.createLinearGradient(0, 0, 1080, 1350);
     grad.addColorStop(0, "#07080A");
     grad.addColorStop(0.55, "#141019");
@@ -147,12 +152,10 @@ export function DailyMicroHabitCard() {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 1080, 1350);
 
-    // Subtle gold border frame
     ctx.strokeStyle = "rgba(212, 175, 55, 0.45)";
     ctx.lineWidth = 4;
     ctx.strokeRect(56, 56, 968, 1238);
 
-    // Brand badge
     ctx.fillStyle = "#EED795";
     ctx.font = "bold 30px Georgia, serif";
     ctx.fillText("DUO · DAILY COUPLE RITUAL", 110, 160);
@@ -161,9 +164,6 @@ export function DailyMicroHabitCard() {
     ctx.font = "600 24px system-ui, sans-serif";
     ctx.fillText(`${habit.category.toUpperCase()} · ${habit.estimatedMinutes} MIN CONNECTION`, 110, 215);
 
-    // Title
-    ctx.fillStyle = "#F4F4F5";
-    ctx.font = "bold 56px Georgia, serif";
     const wrapLines = (text: string, maxWidth: number, font: string) => {
       ctx.font = font;
       const words = text.split(" ");
@@ -182,23 +182,22 @@ export function DailyMicroHabitCard() {
       return lines;
     };
 
-    const titleLines = wrapLines(habit.title, 850, "bold 56px Georgia, serif");
-    let y = 360;
+    ctx.fillStyle = "#F4F4F5";
+    const titleLines = wrapLines(habit.title, 850, "bold 54px Georgia, serif");
+    let y = 345;
     for (const line of titleLines) {
       ctx.fillText(line, 110, y);
-      y += 72;
+      y += 70;
     }
 
-    // Prompt body
-    y += 40;
+    y += 38;
     ctx.fillStyle = "#EED795";
-    const promptLines = wrapLines(`"${habit.actionPrompt}"`, 850, "400 38px Georgia, serif");
+    const promptLines = wrapLines(`"${habit.actionPrompt}"`, 850, "400 36px Georgia, serif");
     for (const line of promptLines) {
       ctx.fillText(line, 110, y);
-      y += 56;
+      y += 54;
     }
 
-    // Footer
     ctx.fillStyle = "#A1A1AA";
     ctx.font = "500 26px system-ui, sans-serif";
     ctx.fillText("🔒 100% Private Couple Sanctuary · Try DUO together", 110, 1210);
@@ -210,279 +209,297 @@ export function DailyMicroHabitCard() {
     showNotice("Story image downloaded! Upload straight to Instagram or WhatsApp Status ✨");
   };
 
-  return (
-    <div className="relative overflow-hidden rounded-3xl bg-obsidian-900/90 border border-gold-500/20 p-5 sm:p-6 shadow-luxury-card backdrop-blur-md">
-      <div className="flex items-start justify-between gap-4 mb-3">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-gold-500/10 border border-gold-500/25 flex items-center justify-center text-gold-400">
-            <Heart className="w-4 h-4 fill-gold-400/20" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-gold-400">
-                Daily Micro-Habit · Relationship Vitamin
-              </span>
-              <span className="text-[10px] text-zinc-400 font-light hidden sm:inline">
-                (Today)
-              </span>
+  const shareModal =
+    showShareModal && isMounted
+      ? createPortal(
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-obsidian-950/85 backdrop-blur-md p-3 sm:p-6 overflow-y-auto"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setShowShareModal(false);
+            }}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              className="relative w-full max-w-[94vw] sm:max-w-lg max-h-[90dvh] overflow-y-auto rounded-3xl bg-obsidian-900 border border-gold-500/35 p-4 sm:p-6 shadow-2xl space-y-4 my-auto"
+            >
+              <button
+                type="button"
+                onClick={() => setShowShareModal(false)}
+                aria-label="Close share dialog"
+                className="absolute top-3.5 right-3.5 p-2 rounded-xl text-zinc-400 hover:text-zinc-100 hover:bg-white/10 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+
+              <div className="space-y-1 pr-8">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-gold-400 flex items-center gap-1.5">
+                  <Heart className="w-3.5 h-3.5 text-rose-400 fill-rose-400" />
+                  <span>Share Today's Relationship Vitamin</span>
+                </span>
+                <h3 className="font-serif text-lg sm:text-2xl font-bold text-zinc-100 leading-snug">
+                  {habit.title}
+                </h3>
+              </div>
+
+              {/* Responsive Preview Card */}
+              <div className="rounded-2xl bg-gradient-to-br from-obsidian-950 via-obsidian-900 to-rose-950/40 border border-gold-500/25 p-3.5 sm:p-4 space-y-2">
+                <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed italic">
+                  "{habit.actionPrompt}"
+                </p>
+                <span className="text-[10px] uppercase tracking-wider text-gold-300 block">
+                  {habit.category} · {habit.estimatedMinutes} min couple connection
+                </span>
+              </div>
+
+              {shareFeedback && (
+                <div className="rounded-xl bg-emerald-500/15 border border-emerald-400/30 px-3 py-2 text-xs text-emerald-300 font-medium">
+                  {shareFeedback}
+                </div>
+              )}
+
+              {/* Responsive Social Media Grid: 2 cols on mobile & PC cleanly padded */}
+              <div className="space-y-2">
+                <p className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">
+                  Share Instantly On
+                </p>
+
+                <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleWhatsAppShare}
+                    className="flex items-center justify-between gap-1.5 px-3 py-2.5 sm:px-3.5 sm:py-3 rounded-2xl bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 hover:bg-emerald-500/25 text-xs font-semibold transition-all"
+                  >
+                    <span className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                      <MessageCircle className="w-4 h-4 text-emerald-300 shrink-0" />
+                      <span className="truncate">WhatsApp</span>
+                    </span>
+                    <ExternalLink className="w-3.5 h-3.5 opacity-75 shrink-0" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleInstagramShare()}
+                    className="flex items-center justify-between gap-1.5 px-3 py-2.5 sm:px-3.5 sm:py-3 rounded-2xl bg-rose-500/15 border border-rose-400/35 text-rose-200 hover:bg-rose-500/25 text-xs font-semibold transition-all"
+                  >
+                    <span className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                      <Instagram className="w-4 h-4 text-rose-300 shrink-0" />
+                      <span className="truncate">Instagram</span>
+                    </span>
+                    <ExternalLink className="w-3.5 h-3.5 opacity-75 shrink-0" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleTelegramShare}
+                    className="flex items-center justify-between gap-1.5 px-3 py-2.5 sm:px-3.5 sm:py-3 rounded-2xl bg-sky-500/15 border border-sky-400/30 text-sky-200 hover:bg-sky-500/25 text-xs font-semibold transition-all"
+                  >
+                    <span className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                      <Send className="w-4 h-4 text-sky-300 shrink-0" />
+                      <span className="truncate">Telegram</span>
+                    </span>
+                    <ExternalLink className="w-3.5 h-3.5 opacity-75 shrink-0" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleXShare}
+                    className="flex items-center justify-between gap-1.5 px-3 py-2.5 sm:px-3.5 sm:py-3 rounded-2xl bg-white/5 border border-white/15 text-zinc-200 hover:bg-white/10 text-xs font-semibold transition-all"
+                  >
+                    <span className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                      <Globe className="w-4 h-4 text-gold-300 shrink-0" />
+                      <span className="truncate">X / Twitter</span>
+                    </span>
+                    <ExternalLink className="w-3.5 h-3.5 opacity-75 shrink-0" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleFacebookShare}
+                    className="flex items-center justify-between gap-1.5 px-3 py-2.5 sm:px-3.5 sm:py-3 rounded-2xl bg-blue-500/15 border border-blue-400/30 text-blue-200 hover:bg-blue-500/25 text-xs font-semibold transition-all"
+                  >
+                    <span className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                      <Share2 className="w-4 h-4 text-blue-300 shrink-0" />
+                      <span className="truncate">Facebook</span>
+                    </span>
+                    <ExternalLink className="w-3.5 h-3.5 opacity-75 shrink-0" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleNativeShare()}
+                    className="flex items-center justify-between gap-1.5 px-3 py-2.5 sm:px-3.5 sm:py-3 rounded-2xl bg-gold-500/15 border border-gold-400/35 text-gold-200 hover:bg-gold-500/25 text-xs font-semibold transition-all"
+                  >
+                    <span className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                      <Sparkles className="w-4 h-4 text-gold-300 shrink-0" />
+                      <span className="truncate">More Apps</span>
+                    </span>
+                    <Share2 className="w-3.5 h-3.5 opacity-75 shrink-0" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Bottom Utility Row */}
+              <div className="pt-2 border-t border-white/10 flex flex-col sm:flex-row gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleDownloadStoryCard}
+                  className="w-full sm:flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-gold-500 to-rose-400 text-obsidian-950 font-bold text-xs hover:brightness-110 transition-all"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Download Story Card (PNG)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void copyShareText()}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-obsidian-950 border border-white/15 text-zinc-200 hover:border-gold-400/40 text-xs font-semibold transition-all"
+                >
+                  {copiedShare ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Copied!</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>Copy Text</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
-            <h4 className="font-serif text-lg sm:text-xl text-zinc-100 font-medium">
-              {habit.title}
-            </h4>
+          </div>,
+          document.body
+        )
+      : null;
+
+  return (
+    <>
+      <div className="relative overflow-hidden rounded-3xl bg-obsidian-900/90 border border-gold-500/20 p-4 sm:p-6 shadow-luxury-card backdrop-blur-md">
+        <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-gold-500/10 border border-gold-500/25 flex items-center justify-center text-gold-400 shrink-0">
+              <Heart className="w-4 h-4 fill-gold-400/20" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-gold-400">
+                  Daily Micro-Habit · Relationship Vitamin
+                </span>
+                <span className="text-[10px] text-zinc-400 font-light hidden sm:inline">
+                  (Today)
+                </span>
+              </div>
+              <h4 className="font-serif text-base sm:text-xl text-zinc-100 font-medium leading-snug">
+                {habit.title}
+              </h4>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowShareModal(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-rose-500/20 to-gold-500/20 border border-gold-400/35 text-[11px] font-semibold text-gold-200 hover:border-gold-300 transition-all shadow-sm"
+              title="Share on WhatsApp, Instagram & Social Media"
+            >
+              <Share2 className="w-3.5 h-3.5 text-rose-300" />
+              <span>Share Ritual</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={rotateDailyHabit}
+              className="p-1.5 rounded-lg text-zinc-400 hover:text-gold-300 hover:bg-white/5 transition-colors"
+              title="Try another connection vitamin"
+            >
+              <RefreshCw className="w-4 h-4" />
+            </button>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        {/* Main Action Prompt Box */}
+        <div
+          onClick={handleToggle}
+          className={`cursor-pointer rounded-2xl p-3.5 sm:p-5 border transition-all duration-300 ${
+            habit.completed
+              ? "bg-emerald-950/20 border-emerald-500/40 text-zinc-200"
+              : "bg-obsidian-850/80 border-white/5 hover:border-gold-500/30 text-zinc-200"
+          }`}
+        >
+          <div className="flex items-start gap-3">
+            <button
+              type="button"
+              className="mt-0.5 text-gold-400 hover:scale-110 transition-transform shrink-0"
+              aria-label={habit.completed ? "Mark incomplete" : "Mark completed"}
+            >
+              {habit.completed ? (
+                <CheckCircle2 className="w-5 h-5 sm:w-6 sm:h-6 text-emerald-400 fill-emerald-950" />
+              ) : (
+                <Circle className="w-5 h-5 sm:w-6 sm:h-6 text-gold-400/60" />
+              )}
+            </button>
+
+            <div className="flex-1 min-w-0">
+              <p
+                className={`text-xs sm:text-base leading-relaxed ${
+                  habit.completed ? "line-through text-zinc-400" : "font-normal"
+                }`}
+              >
+                {habit.actionPrompt}
+              </p>
+
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                  <span className="flex items-center gap-1 text-[11px] text-zinc-400">
+                    <Clock className="w-3 h-3" />
+                    {habit.estimatedMinutes} min ritual
+                  </span>
+                  <span className="capitalize text-[11px] px-2 py-0.5 rounded-full bg-white/5 text-gold-300 border border-white/5">
+                    {habit.category}
+                  </span>
+                </div>
+
+                {habit.completed && (
+                  <span className="text-[11px] font-medium text-emerald-400 flex items-center gap-1">
+                    <Sparkles className="w-3 h-3" /> Completed today
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Psychological rationale toggle */}
+        <div className="mt-3.5 pt-3 border-t border-white/5 flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setShowWhy((prev) => !prev)}
+            className="flex items-center gap-1.5 text-xs text-gold-400/90 hover:text-gold-300 transition-colors font-medium"
+          >
+            <BrainCircuit className="w-3.5 h-3.5" />
+            <span>{showWhy ? "Hide Psychology" : "Why couples love this"}</span>
+          </button>
+
           <button
             type="button"
             onClick={() => setShowShareModal(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-rose-500/20 to-gold-500/20 border border-gold-400/35 text-[11px] font-semibold text-gold-200 hover:border-gold-300 transition-all shadow-sm"
-            title="Share on WhatsApp, Instagram & Social Media"
+            className="text-[11px] text-rose-300 hover:text-rose-200 font-medium inline-flex items-center gap-1"
           >
-            <Share2 className="w-3.5 h-3.5 text-rose-300" />
-            <span>Share Ritual</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={rotateDailyHabit}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-gold-300 hover:bg-white/5 transition-colors"
-            title="Try another connection vitamin"
-          >
-            <RefreshCw className="w-4 h-4" />
+            <Share2 className="w-3 h-3" />
+            <span>WhatsApp · Instagram · More</span>
           </button>
         </div>
-      </div>
 
-      {/* Main Action Prompt Box */}
-      <div
-        onClick={handleToggle}
-        className={`cursor-pointer rounded-2xl p-4 sm:p-5 border transition-all duration-300 ${
-          habit.completed
-            ? "bg-emerald-950/20 border-emerald-500/40 text-zinc-200"
-            : "bg-obsidian-850/80 border-white/5 hover:border-gold-500/30 text-zinc-200"
-        }`}
-      >
-        <div className="flex items-start gap-3.5">
-          <button
-            type="button"
-            className="mt-0.5 text-gold-400 hover:scale-110 transition-transform shrink-0"
-            aria-label={habit.completed ? "Mark incomplete" : "Mark completed"}
-          >
-            {habit.completed ? (
-              <CheckCircle2 className="w-6 h-6 text-emerald-400 fill-emerald-950" />
-            ) : (
-              <Circle className="w-6 h-6 text-gold-400/60" />
-            )}
-          </button>
-
-          <div className="flex-1">
-            <p
-              className={`text-sm sm:text-base leading-relaxed ${
-                habit.completed ? "line-through text-zinc-400" : "font-normal"
-              }`}
-            >
-              {habit.actionPrompt}
-            </p>
-
-            <div className="mt-3 flex items-center justify-between gap-3 text-xs text-zinc-400">
-              <div className="flex items-center gap-3">
-                <span className="flex items-center gap-1 text-[11px] text-zinc-400">
-                  <Clock className="w-3 h-3" />
-                  {habit.estimatedMinutes} min ritual
-                </span>
-                <span className="capitalize text-[11px] px-2 py-0.5 rounded-full bg-white/5 text-gold-300 border border-white/5">
-                  {habit.category}
-                </span>
-              </div>
-
-              {habit.completed && (
-                <span className="text-[11px] font-medium text-emerald-400 flex items-center gap-1">
-                  <Sparkles className="w-3 h-3" /> Completed today
-                </span>
-              )}
-            </div>
+        {showWhy && (
+          <div className="mt-2.5 text-xs text-zinc-300 bg-obsidian-950/70 rounded-xl p-3 border border-gold-500/15 leading-relaxed">
+            <p>{habit.psychologicalWhy}</p>
           </div>
-        </div>
+        )}
       </div>
 
-      {/* Psychological rationale toggle */}
-      <div className="mt-3.5 pt-3 border-t border-white/5 flex flex-wrap items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => setShowWhy((prev) => !prev)}
-          className="flex items-center gap-1.5 text-xs text-gold-400/90 hover:text-gold-300 transition-colors font-medium"
-        >
-          <BrainCircuit className="w-3.5 h-3.5" />
-          <span>{showWhy ? "Hide Psychology" : "Why couples love this"}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setShowShareModal(true)}
-          className="text-[11px] text-rose-300 hover:text-rose-200 font-medium inline-flex items-center gap-1"
-        >
-          <Share2 className="w-3 h-3" />
-          <span>WhatsApp · Instagram · More</span>
-        </button>
-      </div>
-
-      {showWhy && (
-        <div className="mt-2.5 text-xs text-zinc-300 bg-obsidian-950/70 rounded-xl p-3 border border-gold-500/15 leading-relaxed">
-          <p>{habit.psychologicalWhy}</p>
-        </div>
-      )}
-
-      {/* Multi-Platform Social Share Sheet Modal */}
-      {showShareModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-obsidian-950/85 backdrop-blur-md p-4">
-          <div className="relative w-full max-w-md rounded-3xl bg-obsidian-900 border border-gold-500/35 p-5 sm:p-6 shadow-2xl space-y-4">
-            <button
-              type="button"
-              onClick={() => setShowShareModal(false)}
-              aria-label="Close share dialog"
-              className="absolute top-4 right-4 p-1.5 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/5"
-            >
-              <X className="w-4 h-4" />
-            </button>
-
-            <div className="space-y-1 pr-6">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-gold-400 flex items-center gap-1.5">
-                <Heart className="w-3.5 h-3.5 text-rose-400 fill-rose-400" />
-                <span>Share Today's Relationship Vitamin</span>
-              </span>
-              <h3 className="font-serif text-xl font-bold text-zinc-100">{habit.title}</h3>
-            </div>
-
-            {/* Preview Card */}
-            <div className="rounded-2xl bg-gradient-to-br from-obsidian-950 via-obsidian-900 to-rose-950/40 border border-gold-500/25 p-4 space-y-2">
-              <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed italic">
-                "{habit.actionPrompt}"
-              </p>
-              <span className="text-[10px] uppercase tracking-wider text-gold-300 block">
-                {habit.category} · {habit.estimatedMinutes} min couple connection
-              </span>
-            </div>
-
-            {shareFeedback && (
-              <div className="rounded-xl bg-emerald-500/15 border border-emerald-400/30 px-3 py-2 text-xs text-emerald-300 font-medium">
-                {shareFeedback}
-              </div>
-            )}
-
-            {/* Instant Social Media Buttons */}
-            <div className="space-y-2">
-              <p className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">
-                Share Instantly On
-              </p>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={handleWhatsAppShare}
-                  className="flex items-center justify-between gap-2 px-3.5 py-3 rounded-2xl bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 hover:bg-emerald-500/25 text-xs font-semibold transition-all"
-                >
-                  <span className="flex items-center gap-2">
-                    <MessageCircle className="w-4 h-4 text-emerald-300" />
-                    <span>WhatsApp</span>
-                  </span>
-                  <ExternalLink className="w-3.5 h-3.5 opacity-75" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => void handleInstagramShare()}
-                  className="flex items-center justify-between gap-2 px-3.5 py-3 rounded-2xl bg-rose-500/15 border border-rose-400/35 text-rose-200 hover:bg-rose-500/25 text-xs font-semibold transition-all"
-                >
-                  <span className="flex items-center gap-2">
-                    <Instagram className="w-4 h-4 text-rose-300" />
-                    <span>Instagram</span>
-                  </span>
-                  <ExternalLink className="w-3.5 h-3.5 opacity-75" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleTelegramShare}
-                  className="flex items-center justify-between gap-2 px-3.5 py-3 rounded-2xl bg-sky-500/15 border border-sky-400/30 text-sky-200 hover:bg-sky-500/25 text-xs font-semibold transition-all"
-                >
-                  <span className="flex items-center gap-2">
-                    <Send className="w-4 h-4 text-sky-300" />
-                    <span>Telegram</span>
-                  </span>
-                  <ExternalLink className="w-3.5 h-3.5 opacity-75" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleXShare}
-                  className="flex items-center justify-between gap-2 px-3.5 py-3 rounded-2xl bg-white/5 border border-white/15 text-zinc-200 hover:bg-white/10 text-xs font-semibold transition-all"
-                >
-                  <span className="flex items-center gap-2">
-                    <Globe className="w-4 h-4 text-gold-300" />
-                    <span>X / Twitter</span>
-                  </span>
-                  <ExternalLink className="w-3.5 h-3.5 opacity-75" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleFacebookShare}
-                  className="flex items-center justify-between gap-2 px-3.5 py-3 rounded-2xl bg-blue-500/15 border border-blue-400/30 text-blue-200 hover:bg-blue-500/25 text-xs font-semibold transition-all"
-                >
-                  <span className="flex items-center gap-2">
-                    <Share2 className="w-4 h-4 text-blue-300" />
-                    <span>Facebook</span>
-                  </span>
-                  <ExternalLink className="w-3.5 h-3.5 opacity-75" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => void handleNativeShare()}
-                  className="flex items-center justify-between gap-2 px-3.5 py-3 rounded-2xl bg-gold-500/15 border border-gold-400/35 text-gold-200 hover:bg-gold-500/25 text-xs font-semibold transition-all"
-                >
-                  <span className="flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-gold-300" />
-                    <span>More Apps</span>
-                  </span>
-                  <Share2 className="w-3.5 h-3.5 opacity-75" />
-                </button>
-              </div>
-            </div>
-
-            {/* Bottom Utility Row: Download Insta Story Image + Copy Text */}
-            <div className="pt-2 border-t border-white/10 flex flex-col sm:flex-row gap-2.5">
-              <button
-                type="button"
-                onClick={handleDownloadStoryCard}
-                className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-gold-500 to-rose-400 text-obsidian-950 font-bold text-xs hover:brightness-110 transition-all"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Download Story Card (PNG)</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => void copyShareText()}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-obsidian-950 border border-white/15 text-zinc-200 hover:border-gold-400/40 text-xs font-semibold transition-all"
-              >
-                {copiedShare ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Copied!</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5" />
-                    <span>Copy Text</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+      {shareModal}
+    </>
   );
 }
