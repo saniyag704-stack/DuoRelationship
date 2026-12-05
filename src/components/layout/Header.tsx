@@ -1,11 +1,14 @@
 "use client";
 
 import React, { useState } from "react";
+import { usePathname } from "next/navigation";
 import { useRelationship } from "@/context/RelationshipContext";
 import { ShieldCheck, HeartHandshake, Sparkles, RefreshCw, Languages, Info } from "lucide-react";
 import { Language } from "@/types";
 
 export function Header() {
+  const pathname = usePathname();
+  const isSharedCardView = pathname === "/ritual";
   const { state, setLanguage, hasRealActivity, resetToEmptyState, loadInteractiveDemo } = useRelationship();
   const [showLanguageDropdown, setShowLanguageDropdown] = useState(false);
   const [showStateSwitchModal, setShowStateSwitchModal] = useState(false);
@@ -43,7 +46,8 @@ export function Header() {
           </div>
         </div>
 
-        {/* Center / Right controls */}
+        {/* Center / Right controls (hidden on focused shared /ritual card view) */}
+        {!isSharedCardView && (
         <div className="flex items-center gap-2 sm:gap-3">
           {/* Security & Partner Status Pill */}
           <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full bg-obsidian-900/90 border border-white/5 text-xs text-zinc-300">
@@ -112,10 +116,11 @@ export function Header() {
             </span>
           </button>
         </div>
+        )}
       </div>
 
       {/* State Switcher Drawer / Dropdown */}
-      {showStateSwitchModal && (
+      {!isSharedCardView && showStateSwitchModal && (
         <div className="border-t border-gold-500/15 bg-obsidian-900/95 px-4 py-3 sm:px-6">
           <div className="max-w-5xl mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
             <div className="flex items-center gap-2 text-zinc-300">

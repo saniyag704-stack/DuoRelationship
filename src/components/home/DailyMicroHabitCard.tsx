@@ -54,10 +54,23 @@ export function DailyMicroHabitCard() {
   };
 
   const getShareUrl = () => {
-    if (typeof window !== "undefined" && window.location?.origin) {
-      return window.location.origin;
+    const origin =
+      typeof window !== "undefined" && window.location?.origin
+        ? window.location.origin
+        : "https://github.com/saniyag704-stack/DuoRelationship";
+    const params = new URLSearchParams({
+      t: habit.title,
+      m: habit.actionPrompt,
+      c: habit.category,
+      d: String(habit.estimatedMinutes),
+    });
+    if (state.userName && state.userName !== "You") {
+      params.set("from", state.userName);
     }
-    return "https://github.com/saniyag704-stack/DuoRelationship";
+    if (state.partnerName && state.partnerName !== "Partner") {
+      params.set("to", state.partnerName);
+    }
+    return `${origin}/ritual?${params.toString()}`;
   };
 
   const buildShareText = () => {
@@ -66,7 +79,7 @@ export function DailyMicroHabitCard() {
         ? `Hey ${state.partnerName} 🤍`
         : "Hey love 🤍";
     const appUrl = getShareUrl();
-    return `${partnerGreeting} Let's try today's DUO Couple Ritual together ✨\n\n"${habit.title}"\n${habit.actionPrompt}\n\nTry DUO with me: ${appUrl}`;
+    return `${partnerGreeting} Let's try today's DUO Couple Ritual together ✨\n\n"${habit.title}"\n${habit.actionPrompt}\n\nOpen this Couple Ritual: ${appUrl}`;
   };
 
   const showNotice = (msg: string) => {

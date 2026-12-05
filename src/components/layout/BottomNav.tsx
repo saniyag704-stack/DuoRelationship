@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { usePathname } from "next/navigation";
 import { useRelationship } from "@/context/RelationshipContext";
 import { TabType } from "@/types";
 import { Compass, ScanEye, Send, Sparkles } from "lucide-react";
@@ -14,7 +15,12 @@ interface NavItem {
 }
 
 export function BottomNav() {
+  const pathname = usePathname();
   const { activeTab, setActiveTab, state } = useRelationship();
+
+  if (pathname === "/ritual") {
+    return null;
+  }
 
   const navItems: NavItem[] = [
     {

@@ -6,7 +6,7 @@
 
 ## 🚀 Live Public Links:
 1. **Active Live Link (Mobile & WhatsApp Share):**
-   - 🔗 **URL:** https://sec-clients-framed-glass.trycloudflare.com
+   - 🔗 **URL:** https://cycling-health-empire-printable.trycloudflare.com
    - 📱 Mobile, WhatsApp In-App Browser, iPhone, Android, PC sabhi par active hai.
 
 2. **Permanent 24/7 Cloud Hosting (Auto-updates on Git Push):**
