@@ -9,6 +9,8 @@ import {
   Lightbulb,
   MessageCircle,
   MessageSquarePlus,
+  Mic,
+  MicOff,
   RotateCcw,
   Send,
   Sparkles,
@@ -26,6 +28,11 @@ import {
   type SimLanguagePreference,
   type TopicKey,
 } from "@/lib/duo-simulator";
+import {
+  joinSpokenText,
+  startVoiceDictation,
+  type VoiceSessionHandle,
+} from "@/lib/voice-dictation";
 
 type Msg = { from: "bot" | "me"; text: string };
 
@@ -94,8 +101,7 @@ const MOOD_META: Record<
 function uiCopy(lang: SimLanguage) {
   if (lang === "Hindi") {
     return {
-      subtitle:
-        "पार्टनर के सवालों का दिल से, कपल की भावनाओं के आधार पर साफ़ जवाब देना सीखें।",
+      subtitle: "पार्टनर के सवालों का दिल से, कपल की भावनाओं के आधार पर साफ़ जवाब देना सीखें।",
       customBtn: "पार्टनर का सवाल लिखें",
       customPlaceholder:
         "पार्टनर ने जो सवाल पूछा है, यहाँ लिखें… (जैसे: तुम मुझे समय क्यों नहीं देते?)",
@@ -111,6 +117,12 @@ function uiCopy(lang: SimLanguage) {
       sendBtn: "भेजें",
       copyBtn: "कॉपी",
       resetBtn: "रीसेट",
+      micStart: "बोलकर लिखने के लिए माइक चालू करें",
+      micStop: "माइक बंद करें",
+      micListening: "सुन रहे हैं… बोलिए",
+      micUnsupported: "इस ब्राउज़र में वॉइस टाइपिंग उपलब्ध नहीं है।",
+      micDenied: "माइक्रोफ़ोन की अनुमति नहीं मिली। कृपया ब्राउज़र में माइक allow करें।",
+      micMissing: "कोई माइक्रोफ़ोन नहीं मिला। कृपया माइक कनेक्ट करके फिर कोशिश करें।",
     };
   }
   if (lang === "Hinglish") {
@@ -132,6 +144,12 @@ function uiCopy(lang: SimLanguage) {
       sendBtn: "Send",
       copyBtn: "Copy",
       resetBtn: "Reset",
+      micStart: "Bolkar type karne ke liye mic on karein",
+      micStop: "Mic band karein",
+      micListening: "Sun rahe hain… boliye",
+      micUnsupported: "Is browser mein voice typing supported nahi hai.",
+      micDenied: "Mic permission nahi mili. Please browser mein mic allow karein.",
+      micMissing: "Koi microphone device nahi mila. Please mic connect karke try karein.",
     };
   }
   return {
@@ -152,13 +170,67 @@ function uiCopy(lang: SimLanguage) {
     sendBtn: "Send",
     copyBtn: "Copy",
     resetBtn: "Reset",
+    micStart: "Start voice typing",
+    micStop: "Stop voice typing",
+    micListening: "Listening… speak now",
+    micUnsupported: "Voice typing is not supported in this browser.",
+    micDenied: "Microphone permission denied. Please allow mic access.",
+    micMissing: "No microphone found. Please connect a mic and try again.",
   };
 }
 
-export function ConversationSimulator({
-  onLogPractice,
-  onToast,
-}: ConversationSimulatorProps) {
+type VoiceTarget = "reply" | "question";
+
+function VoiceListeningStatus({ text, level }: { text: string; level: number }) {
+  return (
+    <div className="flex items-center justify-between gap-2 px-1">
+      <p className="text-[11px] text-rose-300 flex items-center gap-1.5">
+        <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-ping" />
+        <span>{text}</span>
+      </p>
+      <div
+        className="w-16 h-1.5 rounded-full bg-obsidian-950 border border-white/10 overflow-hidden"
+        aria-hidden
+      >
+        <div
+          className="h-full bg-gradient-to-r from-rose-400 to-gold-400 transition-all duration-100"
+          style={{ width: `${Math.max(10, level)}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function VoiceMicButton({
+  active,
+  size = "md",
+  label,
+  onClick,
+}: {
+  active: boolean;
+  size?: "sm" | "md";
+  label: string;
+  onClick: () => void;
+}) {
+  const dim = size === "sm" ? "w-8 h-8 rounded-lg" : "w-9 h-9 rounded-xl";
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className={`${dim} grid place-items-center transition shrink-0 ${
+        active
+          ? "bg-rose-500/25 border border-rose-400 text-rose-300 animate-pulse"
+          : "text-zinc-400 hover:text-gold-300 hover:bg-white/5 border border-transparent"
+      }`}
+    >
+      {active ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+    </button>
+  );
+}
+
+export function ConversationSimulator({ onLogPractice, onToast }: ConversationSimulatorProps) {
   const defaultScenario = SIM_SCENARIOS[0];
   const [languagePref, setLanguagePref] = useState<SimLanguagePreference>("auto");
   const [scenarioId, setScenarioId] = useState<string>(defaultScenario.id);
@@ -176,16 +248,40 @@ export function ConversationSimulator({
   const [customQuestion, setCustomQuestion] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [hasLoggedPractice, setHasLoggedPractice] = useState(false);
+  const [listeningTarget, setListeningTarget] = useState<VoiceTarget | null>(null);
+  const [micLevel, setMicLevel] = useState(0);
 
   const endRef = useRef<HTMLDivElement>(null);
   const replyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hasMountedRef = useRef(false);
+  const voiceSessionRef = useRef<VoiceSessionHandle | null>(null);
+  const listeningTargetRef = useRef<VoiceTarget | null>(null);
+  const sessionStateRef = useRef<{
+    id: number;
+    target: VoiceTarget;
+    base: string;
+    latest: string;
+  } | null>(null);
+  const sessionSeqRef = useRef(0);
+
+  const stopVoiceDictation = (discard = false) => {
+    listeningTargetRef.current = null;
+    if (discard) {
+      sessionStateRef.current = null;
+    }
+    setListeningTarget(null);
+    setMicLevel(0);
+    const session = voiceSessionRef.current;
+    voiceSessionRef.current = null;
+    session?.stop({ discard });
+  };
 
   useEffect(() => {
     return () => {
       if (replyTimerRef.current) clearTimeout(replyTimerRef.current);
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      stopVoiceDictation(true);
     };
   }, []);
 
@@ -204,19 +300,106 @@ export function ConversationSimulator({
     return defaultScenario.openingQuestion.English;
   }, [messages, defaultScenario.openingQuestion.English]);
 
+  const latestUserMessage = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].from === "me") return messages[i].text;
+    }
+    return undefined;
+  }, [messages]);
+
   const activeLang: SimLanguage = useMemo(() => {
     if (languagePref !== "auto") return languagePref;
-    const lastUser = [...messages].reverse().find((m) => m.from === "me");
-    return detectSimLanguage(lastUser?.text ?? latestPartnerMessage, "auto");
-  }, [languagePref, messages, latestPartnerMessage]);
+    return detectSimLanguage(latestUserMessage ?? latestPartnerMessage, "auto");
+  }, [languagePref, latestUserMessage, latestPartnerMessage]);
 
   const guidance = useMemo(
-    () => getGuidanceForPartnerMessage(latestPartnerMessage, languagePref, topic, mood),
-    [latestPartnerMessage, languagePref, topic, mood]
+    () =>
+      getGuidanceForPartnerMessage(
+        latestPartnerMessage,
+        languagePref,
+        topic,
+        mood,
+        latestUserMessage,
+      ),
+    [latestPartnerMessage, languagePref, topic, mood, latestUserMessage],
   );
 
   const labels = useMemo(() => uiCopy(activeLang), [activeLang]);
   const moodMeta = MOOD_META[mood];
+
+  const toggleVoiceDictation = (target: VoiceTarget) => {
+    if (listeningTargetRef.current === target) {
+      stopVoiceDictation(false);
+      return;
+    }
+
+    stopVoiceDictation(true);
+
+    const sessionState = {
+      id: ++sessionSeqRef.current,
+      target,
+      base: target === "reply" ? input : customQuestion,
+      latest: "",
+    };
+    sessionStateRef.current = sessionState;
+    listeningTargetRef.current = target;
+    setListeningTarget(target);
+
+    const setTargetValue = (value: string) => {
+      if (target === "reply") {
+        setInput(value);
+      } else {
+        setCustomQuestion(value);
+      }
+    };
+
+    void startVoiceDictation({
+      lang: activeLang,
+      explicitPref: languagePref,
+      onLevel: (lvl) => {
+        if (listeningTargetRef.current === target) setMicLevel(lvl);
+      },
+      onLiveTranscript: (spoken) => {
+        if (sessionStateRef.current?.id !== sessionState.id) return;
+        sessionState.latest = spoken;
+        setTargetValue(joinSpokenText(sessionState.base, spoken));
+      },
+      onSegmentBreak: () => {
+        if (sessionStateRef.current?.id !== sessionState.id) return;
+        sessionState.base = joinSpokenText(sessionState.base, sessionState.latest);
+        sessionState.latest = "";
+      },
+      onFinalChunk: (chunkText) => {
+        const nextBase = joinSpokenText(sessionState.base, chunkText);
+        sessionState.base = nextBase;
+        sessionState.latest = "";
+        setTargetValue(nextBase);
+      },
+      onError: (kind) => {
+        if (kind === "no-mic") {
+          onToast(labels.micMissing);
+        } else if (kind === "denied") {
+          onToast(labels.micDenied);
+        } else {
+          onToast(labels.micUnsupported);
+        }
+      },
+      onStop: () => {
+        if (listeningTargetRef.current === target) {
+          listeningTargetRef.current = null;
+          setListeningTarget(null);
+          setMicLevel(0);
+          voiceSessionRef.current = null;
+        }
+      },
+    }).then((handle) => {
+      if (listeningTargetRef.current !== target) {
+        handle.stop({ discard: true });
+        return;
+      }
+      voiceSessionRef.current = handle;
+    });
+  };
 
   const selectScenario = (id: string, nextPref: SimLanguagePreference = languagePref) => {
     if (replyTimerRef.current) clearTimeout(replyTimerRef.current);
@@ -246,6 +429,7 @@ export function ConversationSimulator({
   };
 
   const applyCustomQuestion = () => {
+    stopVoiceDictation(true);
     const q = customQuestion.trim();
     if (q.length < 3) {
       onToast("Please enter your partner's question first.");
@@ -267,6 +451,7 @@ export function ConversationSimulator({
   };
 
   const sendMessage = (overrideText?: string) => {
+    stopVoiceDictation(true);
     const textToSend = (overrideText ?? input).trim();
     if (!textToSend || isTyping) return;
 
@@ -314,6 +499,7 @@ export function ConversationSimulator({
   };
 
   const resetChat = () => {
+    stopVoiceDictation(true);
     if (scenarioId === "custom") {
       selectScenario(defaultScenario.id);
     } else {
@@ -323,7 +509,8 @@ export function ConversationSimulator({
 
   const handleLogPractice = () => {
     if (hasLoggedPractice) return;
-    const lastUser = [...messages].reverse().find((m) => m.from === "me")?.text ?? latestPartnerMessage;
+    const lastUser =
+      [...messages].reverse().find((m) => m.from === "me")?.text ?? latestPartnerMessage;
     const bestAnswer = guidance.answers[0]?.text ?? lastUser;
     onLogPractice({
       originalText: latestPartnerMessage,
@@ -348,7 +535,7 @@ export function ConversationSimulator({
   const hasRepliedAtLeastOnce = messages.some((m) => m.from === "me");
 
   return (
-    <section id="simulator-module" className="space-y-4 pt-4 border-t border-white/5 scroll-mt-20">
+    <section className="space-y-4 pt-4 border-t border-white/5">
       {/* Header + Language Toggle + Reset */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -445,7 +632,10 @@ export function ConversationSimulator({
             </span>
             <button
               type="button"
-              onClick={() => setShowCustomQuestion(false)}
+              onClick={() => {
+                if (listeningTarget === "question") stopVoiceDictation();
+                setShowCustomQuestion(false);
+              }}
               className="text-zinc-400 hover:text-gold-300"
               aria-label="Close custom question input"
             >
@@ -453,13 +643,28 @@ export function ConversationSimulator({
             </button>
           </div>
           <div className="flex flex-col sm:flex-row gap-2">
-            <input
-              value={customQuestion}
-              onChange={(e) => setCustomQuestion(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && applyCustomQuestion()}
-              placeholder={labels.customPlaceholder}
-              className="flex-1 rounded-xl bg-obsidian-950 border border-white/10 px-3.5 py-2.5 text-xs sm:text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-gold-400/60"
-            />
+            <div className="flex-1 flex items-center gap-1.5 rounded-xl bg-obsidian-950 border border-white/10 px-3 py-1.5 focus-within:border-gold-400/60">
+              <input
+                value={customQuestion}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (sessionStateRef.current?.target === "question") {
+                    sessionStateRef.current.base = val;
+                    sessionStateRef.current.latest = "";
+                  }
+                  setCustomQuestion(val);
+                }}
+                onKeyDown={(e) => e.key === "Enter" && applyCustomQuestion()}
+                placeholder={labels.customPlaceholder}
+                className="flex-1 bg-transparent py-1 text-xs sm:text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
+              />
+              <VoiceMicButton
+                active={listeningTarget === "question"}
+                size="sm"
+                label={listeningTarget === "question" ? labels.micStop : labels.micStart}
+                onClick={() => toggleVoiceDictation("question")}
+              />
+            </div>
             <button
               type="button"
               onClick={applyCustomQuestion}
@@ -468,6 +673,9 @@ export function ConversationSimulator({
               {labels.customApply}
             </button>
           </div>
+          {listeningTarget === "question" && (
+            <VoiceListeningStatus text={labels.micListening} level={micLevel} />
+          )}
         </div>
       )}
 
@@ -505,10 +713,7 @@ export function ConversationSimulator({
         {/* Chat Messages */}
         <div className="py-4 space-y-3 min-h-[210px] max-h-[360px] overflow-y-auto">
           {messages.map((m, i) => (
-            <div
-              key={i}
-              className={`flex ${m.from === "me" ? "justify-end" : "justify-start"}`}
-            >
+            <div key={i} className={`flex ${m.from === "me" ? "justify-end" : "justify-start"}`}>
               <div
                 className={`max-w-[85%] px-4 py-2.5 rounded-2xl text-xs sm:text-sm leading-relaxed ${
                   m.from === "me"
@@ -551,23 +756,41 @@ export function ConversationSimulator({
         )}
 
         {/* Composer */}
-        <div className="mt-3 flex items-center gap-2 rounded-2xl bg-obsidian-950 border border-white/10 p-1.5 pl-3 focus-within:border-gold-400/50">
-          <input
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && sendMessage()}
-            placeholder={labels.composerPlaceholder}
-            className="flex-1 bg-transparent py-2 text-xs sm:text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
-          />
-          <button
-            type="button"
-            onClick={() => sendMessage()}
-            disabled={isTyping || !input.trim()}
-            aria-label="Send reply"
-            className="w-10 h-10 rounded-xl bg-gradient-to-r from-gold-500 to-rose-400 text-obsidian-950 grid place-items-center hover:brightness-110 active:scale-95 transition disabled:opacity-45 shrink-0"
-          >
-            <Send className="w-4 h-4" />
-          </button>
+        <div className="mt-3 space-y-1.5">
+          <div className="flex items-center gap-2 rounded-2xl bg-obsidian-950 border border-white/10 p-1.5 pl-3 focus-within:border-gold-400/50">
+            <input
+              value={input}
+              onChange={(e) => {
+                const val = e.target.value;
+                if (sessionStateRef.current?.target === "reply") {
+                  sessionStateRef.current.base = val;
+                  sessionStateRef.current.latest = "";
+                }
+                setInput(val);
+              }}
+              onKeyDown={(e) => e.key === "Enter" && sendMessage()}
+              placeholder={labels.composerPlaceholder}
+              className="flex-1 bg-transparent py-2 text-xs sm:text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
+            />
+            <VoiceMicButton
+              active={listeningTarget === "reply"}
+              size="md"
+              label={listeningTarget === "reply" ? labels.micStop : labels.micStart}
+              onClick={() => toggleVoiceDictation("reply")}
+            />
+            <button
+              type="button"
+              onClick={() => sendMessage()}
+              disabled={isTyping || !input.trim()}
+              aria-label="Send reply"
+              className="w-10 h-10 rounded-xl bg-gradient-to-r from-gold-500 to-rose-400 text-obsidian-950 grid place-items-center hover:brightness-110 active:scale-95 transition disabled:opacity-45 shrink-0"
+            >
+              <Send className="w-4 h-4" />
+            </button>
+          </div>
+          {listeningTarget === "reply" && (
+            <VoiceListeningStatus text={labels.micListening} level={micLevel} />
+          )}
         </div>
       </div>
 

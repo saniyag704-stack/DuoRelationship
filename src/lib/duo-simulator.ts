@@ -74,7 +74,7 @@ export function detectSimLanguage(text: string, pref: SimLanguagePreference = "a
   if (/[\u0900-\u097f]/.test(text)) return "Hindi";
   const hinglishHits =
     text.match(
-      /\b(tum|tumhe|tumhara|tumhari|mujhe|mujhse|mujse|tujhe|tujhse|tujse|mera|meri|mere|kyun|kyu|kya|nahi|nahin|nhi|haan|han|hai|ho|hoon|hun|kar|karo|karte|karti|karta|krte|krti|krta|rahe|rahi|raha|batao|bata|pyar|pyaar|dil|bura|yaar|yrr|yr|abhi|mat|bhi|kaise|kaisi|samjho|samajh|maaf|suno|sunte|sunta|sunti|baat|aak|ek|baar|bar|mai|mein|please|jaan|baby)\b/gi,
+      /\b(tum|tumhe|tumhara|tumhari|mujhe|mujhse|mujse|tujhe|tujhse|tujse|mera|meri|mere|kyun|kyu|kya|nahi|nahin|nhi|haan|han|hai|hain|ho|hoon|hun|tha|thi|the|kar|karo|karte|karti|karta|krte|krti|krta|rahe|rahi|raha|rha|rhi|rhe|batao|bata|bataunga|bataungi|poochna|poochho|puchho|pyar|pyaar|dil|bura|yaar|yrr|yr|abhi|mat|bhi|kaise|kaisi|samjho|samajh|maaf|suno|sunte|sunta|sunti|baat|aak|ek|baar|bar|mai|mein|main|please|jaan|baby|chalo|milte|milenge|naraz|gussa|bhool|theek|acha|accha|achha|kuch|aisa|waisa|karun|karunga|karungi|jo|sab|sach|bharosa|yakeen|shakk|lagta|lagti|laga|gaya|gayi|gaye|diya|liya|mila|chahta|chahti|chahte|sakta|sakti|hoga|hogi|honge|ko|se|ke|ka|ki|pe|toh|aur|lekin|magar|kyunki|isliye|baba|waqt|din|raat|shaam|subah|kal|aaj|ghar|kaam|dost|mummy|papa|chhupayi|chhupaya)\b/gi,
     )?.length ?? 0;
   const words = text.trim().split(/\s+/).filter(Boolean).length;
   if (hinglishHits >= 2 || (words <= 6 && hinglishHits >= 1)) return "Hinglish";
@@ -260,6 +260,171 @@ export const SIM_SCENARIOS: SimScenario[] = [
   },
 ];
 
+type ReasonKind =
+  | "family_health"
+  | "work_study"
+  | "tired"
+  | "tech_commute"
+  | "friends"
+  | "protect_feelings"
+  | "other"
+  | null;
+type ActionKind = "call" | "meet" | "schedule" | "listen" | "general" | null;
+
+type UserPsychSignals = {
+  validatesEmotion: boolean;
+  takesOwnership: boolean;
+  givesReassurance: boolean;
+  proposesAction: boolean;
+  givesExplanation: boolean;
+  reasonKind: ReasonKind;
+  actionKind: ActionKind;
+  minimizesOrAvoids: boolean;
+  isDefensiveOrBlaming: boolean;
+  doubtsPartnersLove: boolean;
+  asksWhyNotListening: boolean;
+  isWarmOpener: boolean;
+  isQuestion: boolean;
+  wordCount: number;
+};
+
+function isQuestionFromUser(text: string): boolean {
+  const trimmed = text.trim();
+  if (trimmed.endsWith("?")) return true;
+  if (
+    /^(what|why|how|when|where|which|who|do you|are you|will you|can we|can i|should i|tell me|batao|kya|kyun|kyu|kaise|kab|kaha|kahan|kaun|tumhe kya|aapko kya|क्या|क्यों|कैसे|कब|कहाँ|कौन|बताओ)/i.test(
+      trimmed,
+    )
+  ) {
+    return true;
+  }
+  return /\b(kyu|kyun|kaise|kab|kaha|kahan|kya hua|kya chahiye|kya karun|why don't|why do|why are|do you still|will you|what happened|what should)\b|क्यों|कैसे|कब|कहाँ|क्या हुआ|क्या चाहिए|क्या करूँ/i.test(
+    trimmed,
+  );
+}
+
+function analyzeUserPsychology(userMessage: string): UserPsychSignals {
+  const lower = userMessage.toLowerCase();
+  const wordCount = userMessage.trim().split(/\s+/).filter(Boolean).length;
+
+  const doubtsPartnersLove =
+    /\b(you don't love|you do not love|don't care|do not care|stopped loving|never loved)\b|\b(pyar hi n?hi|pyaar hi n?hi|pyar nahi|pyaar nahi|pyar nhi|pyaar nhi|parwah nahi|parwah nhi|badal gaye|badal gayi|badal gaya|farq nahi|fark nhi)\b|प्यार नहीं|प्यार ही नहीं|परवाह नहीं|बदल गए/i.test(
+      lower,
+    );
+
+  const asksWhyNotListening =
+    /\b(don't listen|never listen|won't listen|hear me out|listen to me|not listening)\b|(?:meri baat|ek baar|aak bar).*(?:sun|samajh)|(?:kyu|kyun).*(?:nahi|nahin|nhi).*(?:sun|samajh)|(?:nahi|nahin|nhi)\s*(?:sunte|sunta|sunti|samajhte)|मेरी बात.*नहीं सुन|सुनते क्यों नहीं|एक बार सुन/i.test(
+      lower,
+    );
+
+  const validatesEmotion =
+    /\b(i hear you|i understand|understand you|makes? sense|you're right|you are right|valid|fair enough|hurt you|let you down|upset|disappointed|lonely|ignored|feeling)\b|\b(samajh|samajhta|samajhti|bura laga|hurt hua|sahi keh|sahi bol|naraz|udaas|akela|gussa|darr|galat laga|feel kar|jaayaz)\b|समझ|बुरा लगा|दुख|नाराज़|उदास|अकेला|जायज़|ठेस/i.test(
+      lower,
+    );
+
+  const takesOwnership =
+    /\b(sorry|apologize|apology|my fault|my bad|i messed up|messed up|forgot|slip|slipped|oversight|should have|shouldn't have|won't happen)\b|\b(sorry|maaf|maafi|galti|bhool|kasoor|zimmedari|galat tha|galat thi|sharminda|nahi karna chahiye|dobara nahi|agli baar)\b|माफ़|माफ़ी|गलती|भूल|कसूर|ज़िम्मेदारी|शर्मिंदा|दोबारा नहीं/i.test(
+      lower,
+    );
+
+  const givesReassurance =
+    !doubtsPartnersLove &&
+    /\b(love you|care about you|matter to me|important to me|miss you|missed you|choose you|priority|here for you|value you|heart|always|forever|precious|special|mean so much|mean everything|only you|trust me)\b|\b(pyar karta|pyar karti|pyaar karta|pyaar karti|pyar hai|pyaar hai|important|khaas|zaroori|dil|saath|parwah|jaan|baby|babu|shona|priority|sirf tum|hamesha|duniya|bharosa|yakeen|yaad aa|miss kar|acche ho|achhe ho|pyaare|chahta hoon|chahti hoon|kabhi nahi chhod)\b|प्यार करता|प्यार करती|प्यार है|ख़ास|ज़रूरी|दिल|साथ|परवाह|अहम|भरोसा|यकीन|हमेशा|सिर्फ़ तुम|याद आ/i.test(
+      lower,
+    );
+
+  const actionKind: ActionKind =
+    /\b(call|video|facetime|ring|phone pe)\b|\b(call kar|baat kar|phone kar)\b|कॉल|फ़ोन पर बात/i.test(
+      lower,
+    )
+      ? "call"
+      : /\b(meet|coffee|dinner|lunch|walk|date|hang out|ice cream)\b|\b(mil|milte|milne|chalte|chai|coffee|dinner|ghoomne)\b|मिल|कॉफ़ी|डिनर|चाय|घूमने/i.test(
+            lower,
+          )
+        ? "meet"
+        : /\b(tomorrow|tonight|today|evening|morning|weekend|at \d|promise|from now on|next time|lock)\b|\b(kal|aaj|raat|shaam|subah|baje|abhi|pakka|vaada|promise|next time|agli baar)\b|कल|आज|रात|शाम|सुबह|बजे|अभी|पक्का|वादा/i.test(
+              lower,
+            )
+          ? "schedule"
+          : /\b(listen|tell me|open up|hear you|all ears)\b|\b(sunao|batao|bolo|sun raha|sun rahi|poori baat)\b|बताओ|बोलो|सुन रहा|सुन रही/i.test(
+                lower,
+              )
+            ? "listen"
+            : /\b(fix|make it up|talk|explain)\b|\b(theek|sambhal|manao|maan jao|baat karte)\b|ठीक|सँभाल|मान जाओ/i.test(
+                  lower,
+                )
+              ? "general"
+              : null;
+
+  const proposesAction = actionKind !== null;
+
+  const reasonKind: ReasonKind =
+    /\b(family|mom|dad|mother|father|sister|brother|sick|unwell|hospital|doctor|health|emergency)\b|\b(ghar|family|mummy|papa|maa|behen|bhai|tabiyat|bimaar|hospital|doctor|emergency|dawai)\b|परिवार|घर|मम्मी|पापा|माँ|तबीयत|बीमार|अस्पताल|डॉक्टर/i.test(
+      lower,
+    )
+      ? "family_health"
+      : /\b(work|office|boss|meeting|client|deadline|college|class|exam|study|assignment|shift)\b|\b(kaam|office|boss|meeting|college|class|exam|padhai|shift)\b|काम|ऑफ़िस|बॉस|मीटिंग|कॉलेज|परीक्षा|पढ़ाई/i.test(
+            lower,
+          )
+        ? "work_study"
+        : /\b(asleep|slept|tired|exhausted|sleepy)\b|\b(so gaya|so gayi|neend|thak|thakan)\b|सो गया|नींद|थक/i.test(
+              lower,
+            )
+          ? "tired"
+          : /\b(traffic|drive|driving|stuck|late|phone died|battery|charge|network|signal|silent)\b|\b(traffic|drive|bike|car|stuck|phase|fas|phone|battery|charge|network|silent|late ho)\b|ट्रैफ़िक|फ़ोन|बैटरी|नेटवर्क|लेट हो/i.test(
+                lower,
+              )
+            ? "tech_commute"
+            : /\b(friend|friends)\b|\b(dost|doston|yaar ke saath)\b|दोस्त/i.test(lower)
+              ? "friends"
+              : /(?:didn't want to hurt|not hurt|protect you|scared to upset)|(?:hurt nahi|bura na lage|darr tha|naraz na ho)/i.test(
+                    lower,
+                  )
+                ? "protect_feelings"
+                : /\b(because|reason|had to)\b|\b(kyunki|isliye|wajah|majboori)\b|क्योंकि|इसलिए|वजह|मजबूरी/i.test(
+                      lower,
+                    )
+                  ? "other"
+                  : null;
+
+  const givesExplanation = reasonKind !== null;
+
+  const minimizesOrAvoids =
+    /\b(forget it|leave it|move on|chill|relax|calm down|no big deal|not a big deal|nothing happened|later|whatever|stop thinking)\b|\b(chhodo|chhod na|bhool jao|itni si baat|chhoti baat|kuch nahi|relax|chill|socho mat|chalta hai|hota rehta|baad mein|koi baat nahi|tension mat|faltu mein)\b|छोड़ो|भूल जाओ|इतनी सी बात|छोटी बात|कुछ नहीं|टेंशन मत/i.test(
+      lower,
+    );
+
+  const isDefensiveOrBlaming =
+    /\b(you always|you never|overreacting|too sensitive|stop nagging|drama|not my fault|your fault|leave me alone|shut up|blame)\b|\b(tum hamesha|tum kabhi|drama|natak|overreact|galti tumhari|tumhari galti|bakwas|faltu|dimag kharab|chup kar|chup raho|chup ho jao|chale jao|door jao|bhaad|marzi|pagal|shakk karti|shakk karte)\b|तुम हमेशा|ड्रामा|नाटक|चुप रहो|चुप कर|बकवास|तुम्हारी गलती|पागल|शक करती/i.test(
+      lower,
+    );
+
+  const isWarmOpener =
+    wordCount <= 5 &&
+    !isDefensiveOrBlaming &&
+    !minimizesOrAvoids &&
+    /\b(hi|hey|hello|heyy|suno|sun|oye|kaisi ho|kaise ho|kya kar rahe|good morning|good night|jaan|baby)\b|सुनो|कैसे हो|कैसी हो/i.test(
+      lower,
+    );
+
+  return {
+    validatesEmotion,
+    takesOwnership,
+    givesReassurance,
+    proposesAction,
+    givesExplanation,
+    reasonKind,
+    actionKind,
+    minimizesOrAvoids,
+    isDefensiveOrBlaming,
+    doubtsPartnersLove,
+    asksWhyNotListening,
+    isWarmOpener,
+    isQuestion: isQuestionFromUser(userMessage),
+    wordCount,
+  };
+}
+
 const TOPIC_FEELING_MAP: Record<
   TopicKey,
   { feeling: Localized; guide: Localized; tip: Localized }
@@ -419,11 +584,29 @@ const TOPIC_FEELING_MAP: Record<
   },
 };
 
+function reasonNoun(kind: ReasonKind, lang: SimLanguage): string {
+  switch (kind) {
+    case "family_health":
+      return pick(lang, ["family", "ghar/family", "परिवार"]);
+    case "work_study":
+      return pick(lang, ["work/studies", "kaam/padhai", "काम/पढ़ाई"]);
+    case "tired":
+      return pick(lang, ["being exhausted", "thakan/neend", "थकान/नींद"]);
+    case "tech_commute":
+      return pick(lang, ["that delay", "phone/traffic", "उस देरी"]);
+    case "friends":
+      return pick(lang, ["your friends", "doston", "दोस्तों"]);
+    default:
+      return pick(lang, ["what came up", "jo situation aayi", "जो हालात बने"]);
+  }
+}
+
 function buildSuggestedAnswers(
   topic: TopicKey,
   lang: SimLanguage,
   partnerQuestion: string,
   mood: PartnerMood = "hurt",
+  lastUserSignals?: UserPsychSignals,
 ): SuggestedAnswer[] {
   if (mood === "connected") {
     return [
@@ -449,6 +632,38 @@ function buildSuggestedAnswers(
   }
 
   const qLower = partnerQuestion.toLowerCase();
+
+  // If the user just got defensive or minimized, suggest a psychology-backed repair reset first
+  if (lastUserSignals?.isDefensiveOrBlaming || lastUserSignals?.minimizesOrAvoids) {
+    return [
+      {
+        id: "repair-reset",
+        label: pick(lang, [
+          "De-escalate & Repair",
+          "Galti Maano & Shant Karo",
+          "नाराज़गी शांत करें",
+        ]),
+        text: pick(lang, [
+          "Wait — I didn't mean to brush off how you feel 😔 You're right, it wasn't a small thing to you. I'm listening properly now 🤍",
+          "Ruko yaar — mera matlab tumhari feeling chhoti dikhana nahi tha 😔 Tum sahi ho, tumhe hurt hua aur woh matter karta hai. Ab pyaar se sun raha hoon 🤍",
+          "रुको — मेरा इरादा तुम्हारी भावना को छोटा दिखाना नहीं था 😔 तुम सही हो, तुम्हें दुख हुआ और यह मेरे लिए मायने रखता है। अब मैं ध्यान से सुन रहा हूँ 🤍",
+        ]),
+      },
+      {
+        id: "validate-heart",
+        label: pick(lang, [
+          "Validate Without Excuses",
+          "Bina Bahane Ke Samjho",
+          "बिना बहाने समझना",
+        ]),
+        text: pick(lang, [
+          "Let me pause and say sorry first 🥺 Your feelings are completely valid — tell me what hurt most so we fix it together 🫂",
+          "Pehle dil se sorry bolna chahta hoon 🥺 Tumhara bura lagna bilkul sahi hai — batao sabse zyada kya chubha, milkar theek karte hain 🫂",
+          "पहले दिल से माफ़ी माँगना चाहता हूँ 🥺 तुम्हारा बुरा लगना बिल्कुल जायज़ है — बताओ सबसे ज़्यादा क्या चुभा, साथ मिलकर ठीक करते हैं 🫂",
+        ]),
+      },
+    ];
+  }
 
   if (topic === "reassurance" || /love me|care|matter|pyar|pyaar|परवाह|प्यार/i.test(qLower)) {
     return [
@@ -681,17 +896,82 @@ export function getGuidanceForPartnerMessage(
   pref: SimLanguagePreference = "auto",
   fallbackTopic: TopicKey = "general",
   mood: PartnerMood = "hurt",
+  lastUserMessage?: string,
 ): PartnerQuestionGuidance {
-  const language = detectSimLanguage(partnerMessage, pref);
+  const language = detectSimLanguage(lastUserMessage || partnerMessage, pref);
   const topic = detectTopic(partnerMessage, fallbackTopic);
   const meta = TOPIC_FEELING_MAP[topic];
+  const userSignals = lastUserMessage ? analyzeUserPsychology(lastUserMessage) : undefined;
+
+  let partnerFeeling = pick(language, meta.feeling);
+  let clearAnswerGuide = pick(language, meta.guide);
+  let coachingTip = pick(language, meta.tip);
+
+  // Couple-psychology contextual coaching based on what the user actually wrote in the chat
+  if (userSignals) {
+    if (userSignals.isDefensiveOrBlaming) {
+      partnerFeeling = pick(language, [
+        "Psychologically, blaming back triggers fight-or-flight: your partner feels attacked instead of heard, so they shut down further.",
+        "Couple psychology ke hisaab se palat kar ilzaam lagane se partner ko lagta hai ki aap unka dard samajhne ke bajay fight kar rahe ho.",
+        "कपल साइकोलॉजी के अनुसार पलटकर दोष देने से साथी को लगता है कि आप उनका दर्द समझने के बजाय लड़ रहे हैं।",
+      ]);
+      clearAnswerGuide = pick(language, [
+        "Use a Gottman repair attempt: drop the defense immediately, validate one thing they felt, and restart calmly.",
+        "Turant Gottman repair karo: blame/defense roko, unki ek feeling validate karo, aur pyaar se baat dobara shuru karo.",
+        "तुरंत सुधार (repair) करें: बचाव रोकें, उनकी एक भावना को स्वीकारें, और शांत होकर दोबारा बात शुरू करें।",
+      ]);
+    } else if (userSignals.minimizesOrAvoids) {
+      partnerFeeling = pick(language, [
+        "Brushing it off ('no big deal / forget it') makes a partner feel emotionally invisible — small moments carry big attachment meaning.",
+        "'Chhodo na / itni si baat' kehne se partner ko lagta hai ki unki feelings ki value nahi hai — chhoti baatein hi bharosa banati hain.",
+        "'छोड़ो / इतनी सी बात' कहने से साथी को लगता है कि उनकी भावनाओं की कद्र नहीं है — छोटी बातें ही रिश्ता मज़बूत बनाती हैं।",
+      ]);
+      clearAnswerGuide = pick(language, [
+        "Acknowledge that even if it seemed small to you, their hurt is real to them — then offer genuine care.",
+        "Yeh maano ki bhale hi baat aapke liye chhoti thi, unka hurt real hai — phir dil se apnapan dikhao.",
+        "यह मानें कि भले बात आपके लिए छोटी थी, उनका दुख असली है — फिर दिल से अपनापन दिखाएँ।",
+      ]);
+    } else if (
+      userSignals.givesExplanation &&
+      !userSignals.validatesEmotion &&
+      !userSignals.takesOwnership
+    ) {
+      partnerFeeling = pick(language, [
+        "Sharing a reason without validating their feelings first often lands like an excuse to a hurt partner.",
+        "Pehle unka hurt maane bina sirf wajah batana partner ko bahana lag sakta hai — unhe pehle dil ka sukoon chahiye.",
+        "पहले उनका दुख माने बिना सिर्फ़ कारण बताना साथी को बहाना लग सकता है — उन्हें पहले भावनात्मक सुकून चाहिए।",
+      ]);
+      clearAnswerGuide = pick(language, [
+        "Lead with 1 line of empathy ('I know this hurt you'), keep your reason brief, and end with reassurance.",
+        "Pehle 1 line pyaar aur samajh ki bolo ('mujhe pata hai tumhe bura laga'), phir apna reason aur ek pakka step jodo.",
+        "पहले 1 लाइन सहानुभूति की कहें ('मुझे पता है तुम्हें बुरा लगा'), फिर अपना कारण और एक पक्का कदम जोड़ें।",
+      ]);
+    } else if (
+      userSignals.proposesAction &&
+      !userSignals.validatesEmotion &&
+      !userSignals.givesReassurance
+    ) {
+      clearAnswerGuide = pick(language, [
+        "Your practical step is great! Add one warm sentence about why they matter so the solution feels loving, not transactional.",
+        "Aapka plan accha hai! Bas uske saath ek pyaar bhari line jodo taaki baat sirf formality nahi, dil se lage.",
+        "आपका प्लान अच्छा है! बस उसके साथ एक स्नेह भरी लाइन जोड़ें ताकि बात सिर्फ़ औपचारिकता न लगे।",
+      ]);
+    } else if (mood === "softening" || mood === "connected") {
+      coachingTip = pick(language, [
+        "Their guard is coming down — stay gentle, warm, and consistent so emotional safety locks in.",
+        "Partner ka gussa pighal raha hai — ab pyaar aur consistency banaye rakho taaki bharosa poori tarah jud jaaye.",
+        "साथी की नाराज़गी पिघल रही है — अब प्यार और निरंतरता बनाए रखें ताकि भरोसा पूरी तरह जुड़ जाए।",
+      ]);
+    }
+  }
+
   return {
     language,
     topic,
-    partnerFeeling: pick(language, meta.feeling),
-    clearAnswerGuide: pick(language, meta.guide),
-    coachingTip: pick(language, meta.tip),
-    answers: buildSuggestedAnswers(topic, language, partnerMessage, mood),
+    partnerFeeling,
+    clearAnswerGuide,
+    coachingTip,
+    answers: buildSuggestedAnswers(topic, language, partnerMessage, mood, userSignals),
   };
 }
 
@@ -704,23 +984,9 @@ function moodFromWarmth(warmth: number): PartnerMood {
 
 function pickUnused(candidates: string[], used: string[]): string {
   const fresh = candidates.find((c) => !used.includes(c));
-  return fresh ?? candidates[candidates.length - 1];
-}
-
-function isQuestionFromUser(text: string): boolean {
-  const trimmed = text.trim();
-  if (trimmed.endsWith("?")) return true;
-  if (
-    /^(what|why|how|when|do you|are you|will you|can we|tell me|batao|kya|kyun|kyu|kaise|kab|tumhe kya|aapko kya|क्या|क्यों|कैसे|कब|बताओ)/i.test(
-      trimmed,
-    )
-  ) {
-    return true;
-  }
-  // Catch mid-sentence questions common in casual Hinglish/Hindi/English (e.g. "tum meri baat kyu nhi sunte ho")
-  return /\b(kyu|kyun|kaise|kab|kaha|kahan|kya hua|kya chahiye|why don't|why do|why are|do you still|will you)\b|क्यों|कैसे|कब|कहाँ|क्या हुआ/i.test(
-    trimmed,
-  );
+  if (fresh) return fresh;
+  // Cycle deterministically based on history length rather than repeating only the last string
+  return candidates[used.length % candidates.length];
 }
 
 function topicContextPhrase(topic: TopicKey, lang: SimLanguage): string {
@@ -770,6 +1036,109 @@ function topicContextPhrase(topic: TopicKey, lang: SimLanguage): string {
   return pick(lang, phrases[topic]);
 }
 
+function categoryOpenDialogueCandidates(
+  topic: TopicKey,
+  lang: SimLanguage,
+  userMessage: string,
+): string[] {
+  const snippet = userMessage.trim().replace(/\s+/g, " ").slice(0, 42);
+  const quoted = snippet ? `"${snippet}${userMessage.trim().length > 42 ? "…" : ""}"` : "";
+
+  switch (topic) {
+    case "plans":
+      return [
+        pick(lang, [
+          `I hear what you're saying (${quoted}), and I don't want to stay mad — just tell me honestly, when can we actually spend uninterrupted time together? 🥺`,
+          `Tumhari baat suni (${quoted}), main bas yeh jaanna chahti hoon — agli baar jab plan banega toh cancel nahi hoga na? Exact time batao na 💛`,
+          `तुम्हारी बात सुनी (${quoted}), मैं बस इतना जानना चाहता/चाहती हूँ — अगली बार जब मिलने का प्लान बनेगा तो पक्का रहेगा न? साफ़ समय बताओ 💛`,
+        ]),
+        pick(lang, [
+          "I wasn't even angry about the plan itself — I just look forward to seeing you all week. Help me feel like our time together still excites you 🤍",
+          "Baat sirf ek outing ki nahi thi yaar — main poore hafte tumse milne ka wait karti hoon. Bas itna batao tumhe bhi mujhse milna utna hi accha lagta hai na? 🥺",
+          "बात सिर्फ़ बाहर जाने की नहीं थी — मैं पूरे दिल से तुमसे मिलने का इंतज़ार करता/करती हूँ। बस यह एहसास दिलाओ कि तुम भी मुझसे मिलने के लिए उतने ही उत्सुक हो 🥺",
+        ]),
+      ];
+    case "replies":
+      return [
+        pick(lang, [
+          `Okay, hearing ${quoted} makes me pause — I just hate seeing you online and feeling invisible. Can you tell me what really happened, and drop a quick text next time? 🥺`,
+          `Chalo tumhari baat (${quoted}) samajh rahi hoon — bas jab tum online dikhte ho aur reply nahi aata toh dil ghabra jaata hai. Aage se ek chhota 'baad mein call karunga' bhej doge na? 💛`,
+          `तुम्हारी बात (${quoted}) सुनकर मन थोड़ा हल्का हुआ — बस ऑनलाइन देखकर जवाब न मिले तो मन बेचैन हो जाता है। आगे से व्यस्त होने पर एक छोटा सा संदेश दे दोगे न? 💛`,
+        ]),
+        pick(lang, [
+          "I don't expect instant texts 24/7 — just a tiny heads-up when you're busy so I'm not left guessing. Can we do that? 🤍",
+          "Mujhe 24 ghante chat nahi chahiye — bas jab busy ho toh ek line bata diya karo taaki main overthink na karun 🤍",
+          "मुझे हर पल चैट नहीं चाहिए — बस व्यस्त होने पर एक छोटा सा संदेश दे दिया करो ताकि मन में उलझन न रहे 🤍",
+        ]),
+      ];
+    case "trust":
+      return [
+        pick(lang, [
+          `I'm listening (${quoted}) — when it comes to trust, half-answers scare me more than the truth. Tell me everything openly so my heart can relax 🤍`,
+          `Main sun rahi hoon (${quoted}) — bharose ke maamle mein adhoori baat aur darr badhati hai. Jo bhi sach hai poora saaf batao, main shanti se sunungi 🫂`,
+          `मैं सुन रहा/रही हूँ (${quoted}) — भरोसे की बात हो तो आधी बात और डर बढ़ाती है। जो सच है खुलकर बताओ, मैं शांति से सुनूँगा/सुनूँगी 🫂`,
+        ]),
+        pick(lang, [
+          "You don't have to be perfect with me — just never hide things. What stopped you from telling me directly in the first place? 😔",
+          "Tumhe perfect banne ki zaroorat nahi — bas mujhse kuch chhupao mat. Sach batao, pehle batane mein kis baat ka darr laga? 😔",
+          "तुम्हें परफ़ेक्ट बनने की ज़रूरत नहीं — बस मुझसे कुछ मत छुपाओ। सच बताओ, पहले साफ़ बताने में किस बात की झिझक थी? 😔",
+        ]),
+      ];
+    case "forgotten_date":
+      return [
+        pick(lang, [
+          `I hear you (${quoted}) — it wasn't about gifts, I just wanted to feel remembered on our special day. How can we turn tonight around together? 🥺`,
+          `Baat samjhi (${quoted}) — mujhe koi mehenga gift nahi chahiye tha, bas itna ki humara khaas din tumhe yaad rahe. Aaj humare liye kuch pyaara plan karoge? 💛`,
+          `बात समझी (${quoted}) — मुझे कोई तोहफ़ा नहीं चाहिए था, बस इतना कि हमारा ख़ास दिन तुम्हें याद रहे। आज हमारे लिए कुछ प्यारा प्लान करोगे? 💛`,
+        ]),
+        pick(lang, [
+          "Days get busy, I know… I just never want 'us' to slip to the bottom of your mind. Tell me one memory of us you still smile about 🤍",
+          "Maana life busy hoti hai… bas darr lagta hai ki kahin humari yaadein peeche na reh jayein. Batao humara kaunsa moment tumhe sabse zyada yaad aata hai? 🤍",
+          "माना ज़िंदगी व्यस्त है… बस डर लगता है कि कहीं हमारी यादें पीछे न छूट जाएँ। बताओ हमारा कौन सा पल तुम्हें सबसे ज़्यादा मुस्कुराहट देता है? 🤍",
+        ]),
+      ];
+    case "listening":
+      return [
+        pick(lang, [
+          `Thank you for saying ${quoted} calmly — I'm listening too. Let's slow down and share one feeling at a time without interrupting 🫂`,
+          `Accha laga tumne ${quoted} shanti se kaha — ab main bhi bina react kiye sun raha hoon. Ek-ek karke dil ki baat rakhein? 🤍`,
+          `अच्छा लगा तुमने ${quoted} शांति से कहा — अब मैं भी बिना बहस सुन रहा/रही हूँ। एक-एक करके आराम से दिल की बात रखें? 🤍`,
+        ]),
+        pick(lang, [
+          "I don't want us to talk past each other anymore. What do you feel I've been missing when you try to explain your side? 💛",
+          "Ab ek doosre ke upar bolna band karte hain. Sach batao, tumhe kya lagta hai main tumhari kis baat ko samajh nahi pa raha hoon? 💛",
+          "अब एक-दूसरे को टोकना बंद करते हैं। सच बताओ, तुम्हें क्या लगता है मैं तुम्हारी किस भावना को समझ नहीं पा रहा हूँ? 💛",
+        ]),
+      ];
+    case "reassurance":
+      return [
+        pick(lang, [
+          `Hearing ${quoted} helps, I just need to feel it clearly — tell me in simple words, why do you still choose me? 💛`,
+          `Tumhari baat (${quoted}) sun kar accha laga, bas dil ko poora yakeen chahiye — seedhe alfaazon mein batao, tumhare liye mera hona kya maayne rakhta hai? 🤍`,
+          `तुम्हारी बात (${quoted}) सुनकर अच्छा लगा, बस मन को पूरा यकीन चाहिए — साफ़ शब्दों में बताओ, तुम्हारे लिए मेरा साथ क्या मायने रखता है? 🤍`,
+        ]),
+        pick(lang, [
+          "Sometimes reassurance isn't about big speeches — just knowing I'm still the person you want at the end of a hard day. Am I? 🥺",
+          "Kabhi-kabhi bade vaadon ki nahi, bas is ehsaas ki zaroorat hoti hai ki thake hue din ke baad bhi tum mujhe hi dhoondhte ho… aisa hai na? 🥺",
+          "कभी-कभी बड़े वादों की नहीं, बस इस एहसास की ज़रूरत होती है कि थके दिन के बाद भी तुम मुझे ही याद करते हो… ऐसा है न? 🥺",
+        ]),
+      ];
+    default:
+      return [
+        pick(lang, [
+          `I'm really hearing you (${quoted}) — let's not stay stuck in tension. Tell me what you need from me right now so we feel close again 🤍`,
+          `Main tumhari baat (${quoted}) dil se sun raha hoon — humein door nahi hona hai. Batao abhi kya karne se hum dono ko sukoon milega? 💛`,
+          `मैं तुम्हारी बात (${quoted}) पूरे दिल से सुन रहा/रही हूँ — हमें दूरी नहीं बढ़ानी है। बताओ अभी क्या करने से मन को सुकून मिलेगा? 💛`,
+        ]),
+        pick(lang, [
+          "We're on the same side even when things feel messy 🫂 Share your honest thoughts — I'm right here listening without judgment 💛",
+          "Thodi uljhan hai par hum ek hi team mein hain 🫂 Jo dil mein chal raha hai khulkar bolo, main bina judge kiye sun raha hoon 💛",
+          "थोड़ी उलझन है पर हम एक ही टीम में हैं 🫂 जो दिल में है खुलकर कहो, मैं बिना किसी शिकायत के सुन रहा/रही हूँ 💛",
+        ]),
+      ];
+  }
+}
+
 export function evaluateUserTurn(input: SimTurnInput): SimTurnResult {
   const {
     userMessage,
@@ -789,46 +1158,10 @@ export function evaluateUserTurn(input: SimTurnInput): SimTurnResult {
   const activeTopic = detectTopic(userMessage, topic);
   const contextSnippet = topicContextPhrase(topic, lang);
   const lower = userMessage.toLowerCase();
+  const sig = analyzeUserPsychology(userMessage);
 
-  const doubtsPartnersLove =
-    /\b(you don't love|you do not love|don't care|do not care|stopped loving|never loved)\b|\b(pyar hi n?hi|pyaar hi n?hi|pyar nahi|pyaar nahi|pyar nhi|pyaar nhi|parwah nahi|parwah nhi|badal gaye|badal gayi|badal gaya|farq nahi|fark nhi)\b|प्यार नहीं|प्यार ही नहीं|परवाह नहीं|बदल गए/i.test(
-      lower,
-    );
-  const asksWhyNotListening =
-    /\b(don't listen|never listen|won't listen|hear me out|listen to me|not listening)\b|(?:meri baat|ek baar|aak bar).*(?:sun|samajh)|(?:kyu|kyun).*(?:nahi|nahin|nhi).*(?:sun|samajh)|(?:nahi|nahin|nhi)\s*(?:sunte|sunta|sunti|samajhte)|मेरी बात.*नहीं सुन|सुनते क्यों नहीं|एक बार सुन/i.test(
-      lower,
-    );
-  const sharesRealReason =
-    /\b(work|office|boss|meeting|exam|study|family|sick|unwell|tired|traffic|stuck|phone died|network)\b|\b(kaam|office|tabiyat|bimaar|thak|family|ghar|majboori|padhai|exam|stuck|network|battery|busy tha|busy thi)\b|काम|तबीयत|परिवार|मजबूरी|पढ़ाई|थक/i.test(
-      lower,
-    );
-  const acknowledgesFeeling =
-    /\b(sorry|apologize|i hear you|i understand|make sense|makes sense|you're right|you are right|my fault|i messed up|hurt you|let you down|upset|disappointed)\b|\b(sorry|maaf|galti|samajh|bura laga|hurt|sahi keh|sahi bol|galat tha|galat thi)\b|माफ़|माफ़ी|गलती|समझ|बुरा लगा|दुख/i.test(
-      lower,
-    );
-  const showsLoveOrCare =
-    !doubtsPartnersLove &&
-    /\b(love you|care about you|matter to me|important to me|miss you|choose you|priority|here for you|value you|heart|us)\b|\b(pyar karta|pyar karti|pyaar karta|pyaar karti|important|khaas|zaroori|dil|saath|parwah|jaan|priority|sirf tum)\b|प्यार करता|प्यार करती|ख़ास|ज़रूरी|दिल|साथ|परवाह|अहम/i.test(
-      lower,
-    );
-  const givesClearPlan =
-    /\b(tomorrow|tonight|today|evening|morning|call you|meet|at \d|promise|from now on|truth is|honestly|because|let's talk|listen)\b|\b(kal|aaj|raat|shaam|baje|call|mil|pakka|sach|sun|bata)\b|कल|आज|रात|शाम|बजे|कॉल|मिल|पक्का|सच|सुन/i.test(
-      lower,
-    );
-  const isDefensiveOrBlaming =
-    /\b(you always|you never|overreacting|too sensitive|chill|calm down|stop nagging|drama|not my fault|whatever|your fault|leave me alone|shut up)\b|\b(tum hamesha|drama|overreact|galti tumhari|bakwas|chup|jao|mera kya kasoor)\b|तुम हमेशा|ड्रामा|चुप|बकवास|तुम्हारी गलती/i.test(
-      lower,
-    );
-  const isTooShort =
-    userMessage.trim().split(/\s+/).filter(Boolean).length <= 3 &&
-    !acknowledgesFeeling &&
-    !showsLoveOrCare &&
-    !doubtsPartnersLove &&
-    !asksWhyNotListening;
-  const userAskedQuestion = isQuestionFromUser(userMessage);
-
-  // 1. User feels unloved / doubts partner's love (e.g. "yrr tum mujse pyar hi nhi karte ho")
-  if (doubtsPartnersLove && !isDefensiveOrBlaming) {
+  // 1. User feels unloved / doubts partner's love
+  if (sig.doubtsPartnersLove && !sig.isDefensiveOrBlaming) {
     const candidates = [
       pick(lang, [
         `Not true at all 🥺 I really love you ❤️ Getting upset ${contextSnippet} only happens because I want time with you — you're still my everything 🤍`,
@@ -841,8 +1174,7 @@ export function evaluateUserTurn(input: SimTurnInput): SimTurnResult {
         `कभी मत सोचना कि प्यार कम है 🫂 नाराज़गी भी सिर्फ़ अपनापन और परवाह से आती है 💛 बताओ अभी दिल में क्या चल रहा है?`,
       ]),
     ];
-    const nextWarmth = Math.max(warmth, 38) + 8;
-    const clampedWarmth = Math.min(100, nextWarmth);
+    const clampedWarmth = Math.min(100, Math.max(warmth, 38) + 8);
     const nextMood = moodFromWarmth(clampedWarmth);
     const partnerReply = pickUnused(candidates, [...usedPartnerReplies, lastPartnerMessage]);
     return {
@@ -850,7 +1182,13 @@ export function evaluateUserTurn(input: SimTurnInput): SimTurnResult {
       nextMood,
       nextWarmth: clampedWarmth,
       nextTopic: "reassurance",
-      guidance: getGuidanceForPartnerMessage(partnerReply, lang, "reassurance", nextMood),
+      guidance: getGuidanceForPartnerMessage(
+        partnerReply,
+        lang,
+        "reassurance",
+        nextMood,
+        userMessage,
+      ),
       nudge: pick(lang, [
         "Your partner heard your hurt and reassured their love — now share your feelings openly.",
         "Partner ne aapka hurt sun kar pyaar se bharosa diya — ab aap bhi apni baat saaf aur pyaar se rakho.",
@@ -859,8 +1197,8 @@ export function evaluateUserTurn(input: SimTurnInput): SimTurnResult {
     };
   }
 
-  // 2. User feels unheard ("tum aak bar mai meri baat kyu nhi sunte ho" / "why don't you listen")
-  if (asksWhyNotListening && !isDefensiveOrBlaming) {
+  // 2. User feels unheard ("tum meri baat kyu nhi sunte ho")
+  if (sig.asksWhyNotListening && !sig.isDefensiveOrBlaming) {
     const hadPriorComplaint = /pyar|pyaar|love|hurt|gussa|angry|cancel|plan/i.test(
       recentContextText,
     );
@@ -890,7 +1228,13 @@ export function evaluateUserTurn(input: SimTurnInput): SimTurnResult {
       nextMood,
       nextWarmth: clampedWarmth,
       nextTopic: "listening",
-      guidance: getGuidanceForPartnerMessage(partnerReply, lang, "listening", nextMood),
+      guidance: getGuidanceForPartnerMessage(
+        partnerReply,
+        lang,
+        "listening",
+        nextMood,
+        userMessage,
+      ),
       nudge: pick(lang, [
         "They paused and opened the floor for you — explain your heart calmly now.",
         "Partner ne sunne ke liye dil khola hai — ab apni baat shanti aur pyaar se rakho.",
@@ -899,19 +1243,21 @@ export function evaluateUserTurn(input: SimTurnInput): SimTurnResult {
     };
   }
 
-  // 3. User explains a real-life reason (work, family, unwell, stuck, etc.)
-  if (sharesRealReason && !isDefensiveOrBlaming && !userAskedQuestion) {
+  // 3. Family or health emergency mentioned — high empathy response tailored to category
+  if (sig.reasonKind === "family_health" && !sig.isDefensiveOrBlaming) {
     const candidates = [
       pick(lang, [
-        `I get that you were genuinely stuck 🤍 I wasn't mad at your work — I just missed you 🥺 Next time drop a 5-sec text so I don't worry? 💛`,
-        `Samajh gaya yaar tum sach mein phase hue the 🤍 Mujhe tumhare kaam se problem nahi — bas tumhari yaad aa rahi thi 🥺 Agli baar ek chhota text kar dena? 💛`,
-        `समझ गया कि तुम सच में उलझे हुए थे 🤍 तुम्हारे काम से शिकायत नहीं — बस तुम्हारी याद आ रही थी 🥺 अगली बार एक छोटा सा संदेश दे देना? 💛`,
+        "Oh no, I didn't know it was about family/health 🥺 How is everyone doing right now? Everything else can wait — I'm right here with you 🫂🤍",
+        "Arey yaar, mujhe nahi pata tha ghar ya tabiyat ki baat thi 🥺 Ab sab kaise hain? Baaki sab baad mein — main tumhare saath hoon 🫂🤍",
+        "अरे, मुझे नहीं पता था परिवार या तबीयत की वजह थी 🥺 अब सब कैसे हैं? बाक़ी सब बाद में — मैं तुम्हारे साथ हूँ 🫂🤍",
+      ]),
+      pick(lang, [
+        "Thank you for telling me the real reason 🤍 Family comes first, always. Just text me a tiny update when you get a minute so I don't worry 💛",
+        "Accha kiya sach bata diya 🤍 Family sabse pehle hoti hai. Bas jab thoda free ho toh ek chhota message kar dena taaki mujhe chinta na ho 💛",
+        "अच्छा किया सच बता दिया 🤍 परिवार सबसे पहले होता है। बस फ़ुर्सत मिलते ही एक छोटा सा संदेश दे देना ताकि चिंता न रहे 💛",
       ]),
     ];
-    const clampedWarmth = Math.min(
-      100,
-      warmth + (acknowledgesFeeling || showsLoveOrCare ? 22 : 14),
-    );
+    const clampedWarmth = Math.min(100, warmth + 24);
     const nextMood = moodFromWarmth(clampedWarmth);
     const partnerReply = pickUnused(candidates, [...usedPartnerReplies, lastPartnerMessage]);
     return {
@@ -919,29 +1265,118 @@ export function evaluateUserTurn(input: SimTurnInput): SimTurnResult {
       nextMood,
       nextWarmth: clampedWarmth,
       nextTopic: activeTopic,
-      guidance: getGuidanceForPartnerMessage(partnerReply, lang, activeTopic, nextMood),
+      guidance: getGuidanceForPartnerMessage(
+        partnerReply,
+        lang,
+        activeTopic,
+        nextMood,
+        userMessage,
+      ),
       nudge: pick(lang, [
-        "Sharing the real reason helped — add a warm reassurance to close the distance.",
-        "Sach batane se kaafi fark pada — ab thoda pyaar aur bharosa jodo.",
-        "सच्चा कारण बताने से बात काफ़ी सुधरी — अब थोड़ा स्नेह और भरोसा जोड़ें।",
+        "Sharing family/health context softened the mood immediately — check in warmly.",
+        "Ghar/tabiyat ki sachai batane se partner turant samajh gaya — ab pyaar se baat aage badhao.",
+        "परिवार/तबीयत की सच्चाई बताने से साथी तुरंत समझ गया — अब प्यार से बात आगे बढ़ाएँ।",
       ]),
     };
   }
 
-  // 4. If the user asks any other question, answer it directly & clearly from couple feelings!
-  if (userAskedQuestion && !isDefensiveOrBlaming) {
+  // 4. User explains a work/study/tired/tech/friends reason
+  if (sig.givesExplanation && !sig.isDefensiveOrBlaming && !sig.isQuestion) {
+    const what = reasonNoun(sig.reasonKind, lang);
+    const topicSuffix =
+      topic === "plans"
+        ? sig.proposesAction
+          ? pick(lang, [
+              "Thank you for rescheduling clearly — next time just tell me earlier, okay? 💛",
+              "Naya plan fix karne ke liye thank you — bas agli baar pehle bata dena, okay? 💛",
+              "नया समय तय करने के लिए शुक्रिया — बस अगली बार पहले बता देना, ठीक है? 💛",
+            ])
+          : pick(lang, [
+              "Next time just tell me early, and let's lock in a new time to meet? 💛",
+              "Agli baar pehle bata dena, aur ab naya milne ka time fix karoge? 💛",
+              "अगली बार पहले बता देना, और अब मिलने का नया समय पक्का करोगे? 💛",
+            ])
+        : topic === "replies"
+          ? pick(lang, [
+              "Next time just drop a 5-sec 'caught up, calling later' text so I don't overthink? 💛",
+              "Agli baar bas ek 5-second ka 'kaam mein hoon' text daal dena? 💛",
+              "अगली बार बस 5 सेकंड में 'व्यस्त हूँ' लिख देना ताकि मन बेचैन न हो? 💛",
+            ])
+          : pick(lang, [
+              "Thank you for being honest with me — it really helps me understand 🤍",
+              "Sach batane ke liye thank you — ab baat kaafi clear lag rahi hai 🤍",
+              "सच्चाई बताने के लिए शुक्रिया — अब बात काफ़ी साफ़ लग रही है 🤍",
+            ]);
+
+    const candidates =
+      sig.reasonKind === "protect_feelings"
+        ? [
+            pick(lang, [
+              "I hear you didn't want to hurt me, but hiding things ends up hurting even more 😔 Next time trust me with the truth — I can handle it if we talk gently 🤍",
+              "Samajhti hoon tum mujhe hurt nahi karna chahte the, par baat chhupane se aur zyada dard hota hai 😔 Aage se seedha sach bol dena — main pyaar se samjhungi 🤍",
+              "समझती/समझता हूँ कि तुम मुझे दुख नहीं देना चाहते थे, पर बात छुपाने से ज़्यादा ठेस लगती है 😔 आगे से सच सीधे बता देना — हम प्यार से सँभाल लेंगे 🤍",
+            ]),
+          ]
+        : sig.reasonKind === "other"
+          ? [
+              pick(lang, [
+                `Thank you for explaining what happened 🤍 I wasn't trying to give you a hard time — I just missed you 🥺 ${topicSuffix}`,
+                `Accha laga tumne poori wajah batai 🤍 Main ladaai nahi chahti — bas hurt ho gayi thi 🥺 ${topicSuffix}`,
+                `अच्छा लगा तुमने पूरी वजह बताई 🤍 मैं झगड़ा नहीं चाहता/चाहती — बस मन आहत हो गया था 🥺 ${topicSuffix}`,
+              ]),
+            ]
+          : [
+              pick(lang, [
+                `I get that ${what} got in the way 🤍 I wasn't mad at ${what} — I just missed you 🥺 ${topicSuffix}`,
+                `Samajh sakta hoon ${what} ki wajah se problem hui 🤍 Mujhe ${what} se shikayat nahi — bas tumhari yaad aa rahi thi 🥺 ${topicSuffix}`,
+                `समझ सकता हूँ ${what} की वजह से उलझन हुई 🤍 मुझे ${what} से शिकायत नहीं — बस तुम्हारी याद आ रही थी 🥺 ${topicSuffix}`,
+              ]),
+              pick(lang, [
+                `Okay, knowing it was ${what} helps a lot 🫂 Just remember to share things with me instead of leaving me guessing 💛`,
+                `Accha, ab samajh aaya ki ${what} chal raha tha 🫂 Bas aage se pehle bata diya karo taaki main galat na sochun 💛`,
+                `अच्छा, अब समझ आया कि ${what} की वजह थी 🫂 बस आगे से पहले बता दिया करो ताकि मन में ग़लतफ़हमी न आए 💛`,
+              ]),
+            ];
+    const delta = sig.validatesEmotion || sig.takesOwnership || sig.givesReassurance ? 22 : 14;
+    const clampedWarmth = Math.min(100, warmth + delta);
+    const nextMood = moodFromWarmth(clampedWarmth);
+    const partnerReply = pickUnused(candidates, [...usedPartnerReplies, lastPartnerMessage]);
+    return {
+      partnerReply,
+      nextMood,
+      nextWarmth: clampedWarmth,
+      nextTopic: activeTopic,
+      guidance: getGuidanceForPartnerMessage(
+        partnerReply,
+        lang,
+        activeTopic,
+        nextMood,
+        userMessage,
+      ),
+      nudge: pick(lang, [
+        "Sharing the real reason helped — add a line validating their feelings to make them feel even closer.",
+        "Sach batane se kaafi fark pada — ab thoda pyaar aur unki feeling ki kadar jodo.",
+        "सच्चा कारण बताने से बात काफ़ी सुधरी — अब थोड़ा स्नेह और उनकी भावना की कद्र जोड़ें।",
+      ]),
+    };
+  }
+
+  // 5. User asks a genuine question (unless they are minimizing/dismissing the issue)
+  if (sig.isQuestion && !sig.isDefensiveOrBlaming && !sig.minimizesOrAvoids) {
     let candidates: string[];
 
-    if (/\b(hurt|bura|upset|angry|gussa|feel)\b|लगा|नाराज़|दुख|चोट|ठेस/i.test(lower)) {
+    if (
+      /\b(hurt|bura|upset|angry|gussa|feel|kyu|kyun)\b|लगा|नाराज़|दुख|चोट|ठेस|क्यों/i.test(lower)
+    ) {
       candidates = [
         pick(lang, [
-          "Honestly, it hurt because I felt alone waiting on you 😔 I just want to feel like my heart matters to you — thank you for asking 🤍",
-          "Sach bolun toh bura isliye laga kyunki akela wait kar raha tha 🥺 Bas itna feel karna tha ki mere dil ki value hai — tumhara poochna accha laga 🤍",
-          "सच कहूँ तो दुख इसलिए हुआ क्योंकि अकेला इंतज़ार कर रहा था 🥺 बस यह एहसास चाहिए था कि मेरे दिल की कद्र है — तुम्हारा पूछना अच्छा लगा 🤍",
+          `Honestly, it hurt ${contextSnippet} because I felt alone waiting 😔 I just want to feel like my heart matters to you — thank you for asking 🤍`,
+          `Sach bolun toh ${contextSnippet} bura isliye laga kyunki akela feel hua 🥺 Bas itna ehsaas chahiye ki mere dil ki value hai — tumhara poochna accha laga 🤍`,
+          `सच कहूँ तो ${contextSnippet} दुख इसलिए हुआ क्योंकि अकेलापन लगा 🥺 बस यह एहसास चाहिए था कि मेरे दिल की कद्र है — तुम्हारा पूछना अच्छा लगा 🤍`,
         ]),
         pick(lang, [
-          "It wasn't just one moment — I just missed feeling like a priority 💔 Talking honestly like this already makes me feel safer 🫂",
-          "Baat ek moment ki nahi, bas laga main pehle jaisi priority nahi raha 💔 Par tumhara pyaar se poochna dil ko sukoon de gaya 🫂",
+          "It wasn't just one moment — I missed feeling like a priority 💔 Talking calmly like this already makes me feel safer 🫂",
+          "Baat ek pal ki nahi, bas laga main pehle jaisi priority nahi raha 💔 Par tumhara pyaar se poochna dil ko sukoon de gaya 🫂",
           "बात एक पल की नहीं, बस लगा पहले जैसी प्राथमिकता नहीं रहा 💔 पर तुम्हारा प्यार से पूछना मन को सुकून दे गया 🫂",
         ]),
       ];
@@ -953,38 +1388,42 @@ export function evaluateUserTurn(input: SimTurnInput): SimTurnResult {
           "अभी बस सच्चाई, थोड़ा अपनापन 🫂, और एक पक्का वादा चाहिए 💛 व्यस्त दिनों में भी साथ बने रहना 🤍",
         ]),
         pick(lang, [
-          "Just knowing I'm on your mind — even a 10-second check-in text from you makes me feel loved ✨💛",
+          "Just knowing I'm on your mind — even a 10-second check-in text makes me feel loved ✨💛",
           "Bas itna ki busy dino mein bhi tumhe mera khayal rahe — tumhara ek chhota sa text bhi dil khush kar deta hai ✨💛",
           "बस इतना कि व्यस्त दिनों में भी तुम्हें मेरा ख़्याल रहे — तुम्हारा एक छोटा संदेश भी दिल खुश कर देता है ✨💛",
         ]),
       ];
-    } else if (/\b(okay|forgive|maaf|theek|meet|call|time|mil)\b|माफ़|मिल|कॉल/i.test(lower)) {
+    } else if (
+      /\b(okay|forgive|maaf|theek|meet|call|time|mil|maan|coffee|dinner)\b|माफ़|मिल|कॉल|मान/i.test(
+        lower,
+      )
+    ) {
       candidates = [
         pick(lang, [
-          "I'm softening already 💛 Knowing you care changes everything — let's talk tonight, just us 🫶✨",
-          "Ab gussa pighal raha hai yaar 💛 Tumhari parwah dekh kar accha laga — aaj raat aaram se baat karte hain, sirf hum dono 🫶✨",
-          "अब नाराज़गी पिघल रही है 💛 तुम्हारी परवाह देखकर अच्छा लगा — आज रात आराम से बात करते हैं, सिर्फ़ हम दोनों 🫶✨",
+          "I'm softening already 💛 Knowing you want to fix this changes everything — let's talk tonight, just us 🫶✨",
+          "Ab gussa pighal raha hai yaar 💛 Tumhari parwah dekh kar accha laga — aaj aaram se baat karte hain, sirf hum dono 🫶✨",
+          "अब नाराज़गी पिघल रही है 💛 तुम्हारी परवाह देखकर अच्छा लगा — आज आराम से बात करते हैं, सिर्फ़ हम दोनों 🫶✨",
         ]),
       ];
     } else {
-      candidates = [
-        pick(lang, [
-          "Honestly? I felt left out and scared we were drifting 😔 If you're here with love, I want to fix this together 🫂💛",
-          "Dil se bolun toh thoda ignored feel hua aur darr laga ki hum door ho rahe hain 😔 Par agar tum saath ho, toh milkar theek karte hain 🫂💛",
-          "दिल से कहूँ तो थोड़ा अनदेखा लगा और दूरी का डर लगा 😔 पर अगर तुम साथ हो, तो मिलकर सब ठीक करते हैं 🫂💛",
-        ]),
-      ];
+      candidates = categoryOpenDialogueCandidates(activeTopic, lang, userMessage);
     }
 
     const nextWarmth = Math.min(100, warmth + 16);
     const nextMood = moodFromWarmth(nextWarmth);
-    const partnerReply = pickUnused(candidates, usedPartnerReplies);
+    const partnerReply = pickUnused(candidates, [...usedPartnerReplies, lastPartnerMessage]);
     return {
       partnerReply,
       nextMood,
       nextWarmth,
       nextTopic: activeTopic,
-      guidance: getGuidanceForPartnerMessage(partnerReply, lang, activeTopic, nextMood),
+      guidance: getGuidanceForPartnerMessage(
+        partnerReply,
+        lang,
+        activeTopic,
+        nextMood,
+        userMessage,
+      ),
       nudge: pick(lang, [
         "Great move — asking with care helped your partner open up from the heart.",
         "Bohot accha — pyaar se poochhne par unhone apne dil ki asli feeling bata di.",
@@ -993,14 +1432,27 @@ export function evaluateUserTurn(input: SimTurnInput): SimTurnResult {
     };
   }
 
+  // 6. Score psychological signals for warmth progression
   let delta = 0;
-  if (acknowledgesFeeling) delta += 20;
-  if (showsLoveOrCare) delta += 18;
-  if (givesClearPlan) delta += 15;
-  if (isDefensiveOrBlaming) delta -= 20;
-  if (isTooShort) delta -= 10;
-  if (!acknowledgesFeeling && !showsLoveOrCare && !isDefensiveOrBlaming && !isTooShort) {
-    delta += 4;
+  if (sig.validatesEmotion) delta += 18;
+  if (sig.takesOwnership) delta += 18;
+  if (sig.givesReassurance) delta += 18;
+  if (sig.proposesAction) delta += 14;
+  if (sig.isWarmOpener) delta += 6;
+  if (sig.minimizesOrAvoids) delta -= 12;
+  if (sig.isDefensiveOrBlaming) delta -= 22;
+
+  const isBareColdReply =
+    sig.wordCount <= 2 &&
+    !sig.validatesEmotion &&
+    !sig.takesOwnership &&
+    !sig.givesReassurance &&
+    !sig.proposesAction &&
+    !sig.isWarmOpener;
+  if (isBareColdReply) delta -= 10;
+
+  if (delta === 0 && !sig.isDefensiveOrBlaming && !sig.minimizesOrAvoids && !isBareColdReply) {
+    delta += 7; // Honest conversational effort
   }
 
   const nextWarmth = Math.max(8, Math.min(100, warmth + delta));
@@ -1008,30 +1460,51 @@ export function evaluateUserTurn(input: SimTurnInput): SimTurnResult {
 
   let candidates: string[] = [];
 
-  if (isDefensiveOrBlaming) {
+  if (sig.isDefensiveOrBlaming) {
     candidates = [
       pick(lang, [
-        "Turning it back on me hurts even more 😔 I don't want to fight — I just want to feel heard by you 💔",
-        "Meri feeling samajhne ke bajay blame daalna aur hurt karta hai 😔 Main ladna nahi chahta — bas chahta hoon tum dil se samjho 💔",
-        "मेरी भावना समझने के बजाय दोष देना और दुख देता है 😔 मैं लड़ना नहीं चाहता — बस चाहता हूँ तुम दिल से समझो 💔",
+        `Turning it back on me ${contextSnippet} hurts even more 😔 I don't want to fight — I just want to feel heard by you 💔`,
+        `Meri feeling samajhne ke bajay blame daalna aur hurt karta hai 😔 Main ladna nahi chahta — bas chahta hoon tum dil se samjho 💔`,
+        `मेरी भावना समझने के बजाय दोष देना और दुख देता है 😔 मैं लड़ना नहीं चाहता — बस चाहता हूँ तुम दिल से समझो 💔`,
       ]),
       pick(lang, [
-        "Brushing my feelings off makes me pull away 🥺 Please pause and hear why I'm hurting 🤍",
-        "Aise baat taal dete ho toh dil toot jaata hai 🥺 Ek pal ruk kar samjho na bura kyun laga 🤍",
-        "ऐसे बात टालने से दिल टूट जाता है 🥺 एक पल रुककर समझो न मुझे दुख क्यों हुआ 🤍",
+        "Getting defensive makes me pull away 🥺 Please pause for a second and hear why I'm hurting 🤍",
+        "Aise gussa ya defense dikhate ho toh dil toot jaata hai 🥺 Ek pal ruk kar samjho na bura kyun laga 🤍",
+        "ऐसे गुस्सा या बचाव करने से दिल टूट जाता है 🥺 एक पल रुककर समझो न मुझे दुख क्यों हुआ 🤍",
       ]),
     ];
-  } else if (isTooShort) {
+  } else if (sig.minimizesOrAvoids) {
     candidates = [
       pick(lang, [
-        "Two words feels cold right now 😔 Give me a real answer from your heart — do you care? 🥺",
-        "Itne chhote reply se distance lagta hai 😔 Please dil se ek clear jawab do — kya tumhe parwah hai? 🥺",
-        "इतने छोटे जवाब से दूरी लगती है 😔 कृपया दिल से एक साफ़ जवाब दो — क्या तुम्हें परवाह है? 🥺",
+        `Saying "it's no big deal" hurts when it mattered to me ${contextSnippet} 😔 Please don't brush my feelings aside — just hear me for a minute 🤍`,
+        `Jab tum "chhodo na / itni si baat" bolte ho toh lagta hai meri feeling ki koi value hi nahi 😔 Mere liye yeh chhoti baat nahi thi yaar 🤍`,
+        `जब तुम "छोड़ो / इतनी सी बात" कहते हो तो लगता है मेरी भावना की कोई कद्र ही नहीं 😔 मेरे लिए यह छोटी बात नहीं थी 🤍`,
       ]),
       pick(lang, [
-        "I opened my heart and got two words back 💔 Tell me clearly what you're feeling?",
-        "Maine itne dil se bola aur tumne bas itna sa likha 💔 Apne dil ki baat saaf batao na?",
+        "I wish I could just forget it like that, but my heart is still sore 🥺 Acknowledge my hurt first, then we can move forward 💛",
+        "Kaash main bhi aise hi bhool jaati, par dil abhi bhi dukha hai 🥺 Ek baar pyaar se samjho toh sahi 💛",
+        "काश मैं भी ऐसे ही भूल पाता/पाती, पर दिल अभी भी दुखा है 🥺 एक बार प्यार से समझो तो सही 💛",
+      ]),
+    ];
+  } else if (isBareColdReply) {
+    candidates = [
+      pick(lang, [
+        "One or two words feels cold right now 😔 Give me a real reply from your heart — do you care? 🥺",
+        "Itne chhote reply se aur doori lagti hai 😔 Please dil se ek poora aur pyaar bhara jawab do 🥺",
+        "इतने छोटे जवाब से और दूरी लगती है 😔 कृपया दिल से एक पूरा और प्यार भरा जवाब दो 🥺",
+      ]),
+      pick(lang, [
+        "I opened my heart and got two words back 💔 Tell me clearly what you're actually feeling?",
+        "Maine itne dil se baat rakhi aur tumne bas itna sa likha 💔 Apne dil ki baat saaf batao na?",
         "मैंने इतने दिल से कहा और तुमने बस दो शब्द लिखे 💔 अपने दिल की बात साफ़ बताओ न?",
+      ]),
+    ];
+  } else if (sig.isWarmOpener) {
+    candidates = [
+      pick(lang, [
+        `Hey 🤍 I'm glad you're talking to me softly. I was just feeling hurt ${contextSnippet} — tell me what's on your mind 🥺`,
+        `Haan sun rahi hoon 🤍 Accha laga tum pyaar se baat shuru kar rahe ho. Bas ${contextSnippet} dil thoda hurt tha — bolo kya kehna hai 🥺`,
+        `हाँ सुन रहा/रही हूँ 🤍 अच्छा लगा तुम प्यार से बात कर रहे हो। बस ${contextSnippet} मन थोड़ा आहत था — कहो क्या कहना है 🥺`,
       ]),
     ];
   } else if (nextWarmth >= 75) {
@@ -1042,77 +1515,110 @@ export function evaluateUserTurn(input: SimTurnInput): SimTurnResult {
         "इतने प्यार और सच्चाई से कहने के लिए शुक्रिया… सारी नाराज़गी पिघल गई 🥹💛 मैं भी तुमसे प्यार करता/करती हूँ 🫂❤️",
       ]),
       pick(lang, [
-        "Owning it without excuses means everything 🤍 I feel safe with you again — let's move forward with love 🫶✨",
-        "Bina bahane ke itna samajhna bohot badi baat hai 🤍 Ab dil ko sukoon mila — aao pyaar se aage badhein 🫶✨",
-        "बिना बहाने के तुम्हारा इतना समझना बहुत मायने रखता है 🤍 अब मन को सुकून मिला — चलो प्यार से आगे बढ़ें 🫶✨",
+        "Owning it with love means everything 🤍 I feel safe with you again — let's move forward together 🫶✨",
+        "Bina ego ke itna pyaar se samajhna bohot badi baat hai 🤍 Ab dil ko sukoon mila — aao pyaar se aage badhein 🫶✨",
+        "बिना अहं के तुम्हारा इतना प्यार से समझना बहुत मायने रखता है 🤍 अब मन को सुकून मिला — चलो प्यार से आगे बढ़ें 🫶✨",
       ]),
     ];
-  } else if (acknowledgesFeeling && showsLoveOrCare && !givesClearPlan) {
+  } else if (
+    (sig.validatesEmotion || sig.takesOwnership || sig.givesReassurance) &&
+    sig.proposesAction
+  ) {
+    const actionAck =
+      sig.actionKind === "call"
+        ? pick(lang, [
+            "Hearing your voice on a call right now will actually calm my heart 💛",
+            "Abhi call pe tumhari awaaz sun kar sach mein dil shant ho jayega 💛",
+            "अभी कॉल पर तुम्हारी आवाज़ सुनकर सच में मन शांत हो जाएगा 💛",
+          ])
+        : sig.actionKind === "meet"
+          ? pick(lang, [
+              "Spending real time together like that sounds so comforting 🫶",
+              "Saath milkar baat karne ka plan sun kar dil ko sukoon mila 🫶",
+              "साथ मिलकर बात करने का विचार सुनकर मन को सुकून मिला 🫶",
+            ])
+          : pick(lang, [
+              "Having a clear time and commitment from you makes me feel valued again 💛",
+              "Tumhara clear time aur vaada dekh kar bharosa wapas aa raha hai 💛",
+              "तुम्हारा पक्का समय और वादा देखकर भरोसा वापस लौट रहा है 💛",
+            ]);
     candidates = [
       pick(lang, [
-        "Hearing you care really softens me 💛 Just tell me clearly — what will we do differently next time? 🫶",
-        "Tumhara itna pyaar aur samajh dil ko accha laga 💛 Bas ek clear baat batao — agli baar kaise handle karenge? 🫶",
-        "तुम्हारा इतना प्यार और समझ दिल को अच्छा लगा 💛 बस एक साफ़ बात बताओ — अगली बार हम इसे कैसे सँभालेंगे? 🫶",
-      ]),
-      pick(lang, [
-        "I love you too 🤍 Just give me a clear time to talk or meet so my heart can relax ✨",
-        "Mujhe bhi tumse pyaar hai 🤍 Bas milne ya baat karne ka clear time bata do taaki dil shant rahe ✨",
-        "मुझे भी तुमसे प्यार है 🤍 बस बात करने या मिलने का साफ़ समय बता दो ताकि मन शांत रहे ✨",
+        `Thank you for truly understanding me 🤍 ${actionAck} I'm ready to move past this together 🫂✨`,
+        `Dil se samajhne ke liye thank you 🤍 ${actionAck} Chalo ab pyaar se aage badhein 🫂✨`,
+        `दिल से समझने के लिए शुक्रिया 🤍 ${actionAck} चलो अब प्यार से आगे बढ़ें 🫂✨`,
       ]),
     ];
-  } else if (acknowledgesFeeling || showsLoveOrCare) {
+  } else if (sig.validatesEmotion || sig.takesOwnership || sig.givesReassurance) {
     candidates = [
       pick(lang, [
-        "Thank you for actually hearing me 🤍 I'm still a little hurt — am I still a real priority when life gets busy? 🥺",
-        "Accha laga tumne baat taali nahi aur meri feeling suni 🤍 Dil thoda hurt zaroor hai — busy hone par bhi main priority rahunga na? 🥺",
-        "अच्छा लगा तुमने बात टाली नहीं और मेरी भावना सुनी 🤍 व्यस्त होने पर भी मैं तुम्हारी प्राथमिकता रहूँगा न? 🥺",
+        `Thank you for hearing my heart 🤍 I'm softening already — tell me clearly, how will we handle ${contextSnippet} from now on? 🫶`,
+        `Accha laga tumne meri feeling samjhi 🤍 Gussa kam ho raha hai — bas ek clear baat batao, aage ${contextSnippet} kaise sambhalenge? 🫶`,
+        `अच्छा लगा तुमने मेरी भावना समझी 🤍 नाराज़गी कम हो रही है — बस एक साफ़ बात बताओ, आगे इसे कैसे सँभालेंगे? 🫶`,
       ]),
       pick(lang, [
-        "That helps me breathe easier 🫂 I just missed feeling close to you — let's keep talking softly like this 💛",
-        "Yeh sun kar thoda sukoon mila 🫂 Bas tumhara closeness miss ho raha tha — aise hi pyaar se baat karte rahein 💛",
-        "यह सुनकर थोड़ा सुकून मिला 🫂 बस हमारा अपनापन याद आ रहा था — ऐसे ही प्यार से बात करते रहें 💛",
+        "That helps me breathe easier 🫂 I love you too — just give me one clear step or time so my heart can fully relax 💛",
+        "Yeh sun kar thoda sukoon mila 🫂 Mujhe bhi tumse pyaar hai — bas ek pakka step ya time bata do taaki dil poora shant ho 💛",
+        "यह सुनकर थोड़ा सुकून मिला 🫂 मुझे भी तुमसे प्यार है — बस एक पक्का कदम या समय बता दो ताकि मन पूरा शांत हो 💛",
       ]),
     ];
-  } else if (givesClearPlan) {
-    candidates = [
-      pick(lang, [
-        "A clear plan helps, thank you 🤍 Do you also see why that made me feel a bit lonely? 🥺",
-        "Clear jawab ke liye thank you 🤍 Par kya tum samajhte ho mujhe kitna akela feel hua? 🥺",
-        "साफ़ जवाब के लिए शुक्रिया 🤍 पर क्या तुम समझते हो मुझे कितना अकेला लगा? 🥺",
-      ]),
-    ];
+  } else if (sig.proposesAction) {
+    candidates =
+      sig.actionKind === "listen"
+        ? [
+            pick(lang, [
+              "Thank you for pausing and actually letting me speak 🤍 I just wanted you to hear how lonely it felt without arguing back 🫂",
+              "Shanti se sunne ke liye thank you 🤍 Mujhe ladai nahi karni thi — bas apni feeling bina toke batani thi 🫂",
+              "शांति से सुनने के लिए शुक्रिया 🤍 मुझे बहस नहीं करनी थी — बस बिना टोके अपने दिल की बात रखनी थी 🫂",
+            ]),
+          ]
+        : sig.actionKind === "call"
+          ? [
+              pick(lang, [
+                "Wanting to call right now actually softens me a bit 💛 Just tell me honestly why you went quiet earlier too 🥺",
+                "Abhi call karne ka poochhna accha laga 💛 Bas call pe pyaar se yeh bhi batana ki pehle reply kyun nahi aaya 🥺",
+                "अभी कॉल करने की बात सुनकर मन थोड़ा शांत हुआ 💛 बस प्यार से यह भी बताना कि पहले जवाब क्यों नहीं आया 🥺",
+              ]),
+            ]
+          : [
+              pick(lang, [
+                `A plan like that helps, thank you 🤍 Just tell me honestly — do you also see why I felt hurt ${contextSnippet}? 🥺`,
+                `Plan batane ke liye thank you 🤍 Par ek chhoti si baat — kya tum samajhte ho mujhe ${contextSnippet} kitna bura laga? 🥺`,
+                `प्लान बताने के लिए शुक्रिया 🤍 पर क्या तुम समझते हो कि मुझे कितना अकेला और बुरा लगा? 🥺`,
+              ]),
+              pick(lang, [
+                "I appreciate you wanting to fix things 💛 Pair it with a little warmth about how you feel about us, and I'm all yours ✨",
+                "Accha laga tum theek karna chahte ho 💛 Bas thoda apne pyaar ka ehsaas bhi dikhao toh dil poora pighal jaaye ✨",
+                "अच्छा लगा तुम सब ठीक करना चाहते हो 💛 बस थोड़ा अपने प्यार का एहसास भी जताओ तो मन पूरा मान जाए ✨",
+              ]),
+            ];
   } else {
-    candidates = [
-      pick(lang, [
-        "I hear you, but it still feels vague 🥺 Give me an honest answer from your heart — what do we mean to you? 💛",
-        "Baat suni, par jawab thoda adhoora lag raha hai 🥺 Dil se saaf batao — main aur humara rishta kya maayne rakhta hai? 💛",
-        "बात सुनी, पर जवाब थोड़ा अधूरा लगा 🥺 दिल से साफ़ बताओ — हमारा रिश्ता तुम्हारे लिए क्या मायने रखता है? 💛",
-      ]),
-      pick(lang, [
-        "No formal replies — I want your real feelings 🤍 Why did things feel off, and how do we fix it? 🫂",
-        "Formality wala jawab nahi, tumhare dil ki asli feeling sunni hai 🤍 Aao sach mein baat karte hain 🫂",
-        "औपचारिक जवाब नहीं, तुम्हारे दिल की असली भावना सुननी है 🤍 चलो सच में बात करते हैं 🫂",
-      ]),
-    ];
+    // Rich, category-aware conversational responses that reference what the user actually wrote
+    candidates = categoryOpenDialogueCandidates(activeTopic, lang, userMessage);
   }
 
-  // Fallback check if lastPartnerMessage matches the chosen reply
   const partnerReply = pickUnused(candidates, [...usedPartnerReplies, lastPartnerMessage]);
 
   let nudge = pick(lang, [
-    "Keep leading with warmth and a clear answer — you're building trust.",
+    "Keep leading with empathy and a clear next step — you're building emotional safety.",
     "Pyaar aur saaf baat rakho — aap sahi direction mein ja rahe ho.",
     "प्यार और साफ़ बात बनाए रखें — आप सही दिशा में जा रहे हैं।",
   ]);
-  if (isDefensiveOrBlaming) {
+  if (sig.isDefensiveOrBlaming) {
     nudge = pick(lang, [
-      "Careful: defensiveness made your partner pull back. Acknowledge their hurt first.",
-      "Dhyan do: defense ya blame se partner aur hurt ho gaya. Pehle unke dil ki baat maano.",
-      "ध्यान दें: सफ़ाई या दोष देने से साथी और आहत हो गया। पहले उनकी भावना स्वीकारें।",
+      "Gottman insight: defensiveness escalates conflict. Validate their hurt first, then share your side.",
+      "Couple psychology tip: blame ya defense se partner aur hurt ho gaya. Pehle unke dil ki baat maano.",
+      "कपल साइकोलॉजी टिप: सफ़ाई या दोष देने से साथी और आहत हो गया। पहले उनकी भावना स्वीकारें।",
     ]);
-  } else if (isTooShort) {
+  } else if (sig.minimizesOrAvoids) {
     nudge = pick(lang, [
-      "Short replies feel cold in couple conflicts — give a clear, loving sentence.",
+      "Avoid minimizing ('no big deal'). What feels small to one partner can feel huge to the other's heart.",
+      "'Chhodo/itni si baat' bolne se partner ko lagta hai unka dard maayne nahi rakhta — pehle unki feeling validate karo.",
+      "'छोड़ो/इतनी सी बात' कहने से साथी को लगता है उनका दर्द मायने नहीं रखता — पहले उनकी भावना स्वीकारें।",
+    ]);
+  } else if (isBareColdReply) {
+    nudge = pick(lang, [
+      "Short replies feel distant during conflict — offer one full, warm sentence.",
       "Chhote reply se distance lagta hai — dil se ek poora clear jawab do.",
       "छोटे जवाब से दूरी लगती है — दिल से एक पूरा और साफ़ जवाब दें।",
     ]);
@@ -1122,7 +1628,7 @@ export function evaluateUserTurn(input: SimTurnInput): SimTurnResult {
       "Bohot pyaara repair! Partner ko lag raha hai ki aap unhe dil se samajhte aur pyaar karte ho.",
       "बहुत सुंदर सुधार! साथी को महसूस हो रहा है कि आप उन्हें दिल से समझते और प्यार करते हैं।",
     ]);
-  } else if (turnCount >= 1 && acknowledgesFeeling && showsLoveOrCare) {
+  } else if (turnCount >= 1 && (sig.validatesEmotion || sig.givesReassurance)) {
     nudge = pick(lang, [
       "Warmth is rising — add one concrete, clear promise to lock in reassurance.",
       "Pyaar wapas aa raha hai — ab ek clear aur pakka step batao taaki poora bharosa bane.",
@@ -1135,7 +1641,7 @@ export function evaluateUserTurn(input: SimTurnInput): SimTurnResult {
     nextMood,
     nextWarmth,
     nextTopic: activeTopic,
-    guidance: getGuidanceForPartnerMessage(partnerReply, lang, activeTopic, nextMood),
+    guidance: getGuidanceForPartnerMessage(partnerReply, lang, activeTopic, nextMood, userMessage),
     nudge,
   };
 }

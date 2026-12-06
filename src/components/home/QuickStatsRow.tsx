@@ -1,15 +1,44 @@
-"use client";
+import { Flame, History, ScanEye, Send, ShieldCheck } from "lucide-react";
 
-import React from "react";
-import { useRelationship } from "@/context/RelationshipContext";
-import { ScanEye, Send, ShieldCheck, Flame, History } from "lucide-react";
-import { formatDate } from "@/lib/utils";
+export type QuickStatsActivity = {
+  id: string;
+  title: string;
+  summary: string;
+  timestamp: string;
+};
 
-export function QuickStatsRow() {
-  const { state, hasRealActivity, setActiveTab } = useRelationship();
-  const { totalDecodes, totalRewrites, deEscalatedMoments, currentStreakDays } = state.stats;
+type QuickStatsTab = "decode" | "rewrite" | "home";
 
-  // Hide empty 0-stat dashboard clutter for brand-new users so the homepage stays calm and warm
+function formatActivityTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+  });
+}
+
+export function QuickStatsRow({
+  hasRealActivity = false,
+  stats = {
+    totalDecodes: 0,
+    totalRewrites: 0,
+    deEscalatedMoments: 0,
+    currentStreakDays: 0,
+  },
+  activities = [],
+  onSelectTab,
+}: {
+  hasRealActivity?: boolean;
+  stats?: {
+    totalDecodes: number;
+    totalRewrites: number;
+    deEscalatedMoments: number;
+    currentStreakDays: number;
+  };
+  activities?: QuickStatsActivity[];
+  onSelectTab: (tab: QuickStatsTab) => void;
+}) {
   if (!hasRealActivity) {
     return null;
   }
@@ -17,28 +46,28 @@ export function QuickStatsRow() {
   const statItems = [
     {
       label: "Chats Decoded",
-      value: totalDecodes,
+      value: stats.totalDecodes,
       icon: ScanEye,
       color: "text-gold-400",
       tab: "decode" as const,
     },
     {
       label: "Messages Softened",
-      value: totalRewrites,
+      value: stats.totalRewrites,
       icon: Send,
       color: "text-rose-400",
       tab: "rewrite" as const,
     },
     {
       label: "Moments Healed",
-      value: deEscalatedMoments,
+      value: stats.deEscalatedMoments,
       icon: ShieldCheck,
       color: "text-emerald-400",
       tab: "decode" as const,
     },
     {
       label: "Mindful Streak",
-      value: currentStreakDays > 0 ? `${currentStreakDays}d` : "1d",
+      value: stats.currentStreakDays > 0 ? `${stats.currentStreakDays}d` : "1d",
       icon: Flame,
       color: "text-amber-400",
       tab: "home" as const,
@@ -48,22 +77,22 @@ export function QuickStatsRow() {
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        {statItems.map((item, idx) => {
+        {statItems.map((item) => {
           const Icon = item.icon;
           return (
             <button
-              key={idx}
+              key={item.label}
               type="button"
-              onClick={() => setActiveTab(item.tab)}
-              className="text-left group rounded-2xl bg-obsidian-900/80 border border-gold-500/15 p-3.5 hover:border-gold-500/35 transition-all duration-200"
+              onClick={() => onSelectTab(item.tab)}
+              className="text-left group rounded-2xl bg-obsidian-900/80 border border-gold-500/15 p-3.5 hover:border-gold-500/35 transition-all duration-200 touch-manipulation"
             >
               <div className="flex items-center justify-between mb-1.5">
-                <span className="text-[11px] font-medium text-zinc-400 group-hover:text-zinc-200 transition-colors">
+                <span className="text-[11px] font-medium text-muted-foreground group-hover:text-foreground transition-colors">
                   {item.label}
                 </span>
                 <Icon className={`w-4 h-4 ${item.color}`} />
               </div>
-              <div className="font-serif text-xl sm:text-2xl font-bold text-zinc-100">
+              <div className="font-display text-xl sm:text-2xl font-bold text-foreground">
                 {item.value}
               </div>
             </button>
@@ -71,28 +100,30 @@ export function QuickStatsRow() {
         })}
       </div>
 
-      {state.activities.length > 0 && (
+      {activities.length > 0 && (
         <div className="rounded-2xl bg-obsidian-900/60 border border-white/5 p-4">
           <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
               <History className="w-3.5 h-3.5 text-gold-400" />
               Recent Moments
             </span>
-            <span className="text-[11px] text-zinc-400">{state.activities.length} logged</span>
+            <span className="text-[11px] text-muted-foreground">{activities.length} logged</span>
           </div>
 
           <div className="space-y-2">
-            {state.activities.slice(0, 3).map((act) => (
+            {activities.slice(0, 3).map((act) => (
               <div
                 key={act.id}
                 className="flex items-start justify-between gap-3 p-2.5 rounded-xl bg-obsidian-850/60 border border-white/5 text-xs"
               >
-                <div>
-                  <span className="font-medium text-zinc-200 block">{act.title}</span>
-                  <p className="text-zinc-400 text-[11px] mt-0.5 line-clamp-1">{act.summary}</p>
+                <div className="min-w-0">
+                  <span className="font-medium text-foreground/90 block">{act.title}</span>
+                  <p className="text-muted-foreground text-[11px] mt-0.5 line-clamp-1">
+                    {act.summary}
+                  </p>
                 </div>
-                <span className="text-[10px] text-zinc-400 shrink-0">
-                  {formatDate(act.timestamp)}
+                <span className="text-[10px] text-muted-foreground shrink-0">
+                  {formatActivityTime(act.timestamp)}
                 </span>
               </div>
             ))}

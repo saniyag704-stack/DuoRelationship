@@ -1,0 +1,982 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Sparkles,
+  Link2,
+  Copy,
+  Eye,
+  Music,
+  Play,
+  Pause,
+  X,
+  Clock,
+  Headphones,
+  ImagePlus,
+  Trash2,
+  Upload,
+  Check,
+  MessageCircle,
+} from "lucide-react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { buildCardUrl, buildStoredCardUrl, type DuoMediaType } from "@/lib/duo-link";
+import { persistDuoFile } from "@/lib/duo-upload";
+import {
+  CUSTOM_UPLOAD_FALLBACK_SONG,
+  DEFAULT_PHOTO_IDS,
+  PHOTO_IDS,
+  PHOTO_LIBRARY,
+  SONG_LIBRARY,
+  SONG_LIST,
+  resolvePhotos,
+  type PhotoId,
+  type SongAsset,
+  type SongId,
+} from "@/lib/duo-assets";
+
+
+
+type Props = { message: string; onLinkReady?: (link: string) => void };
+
+const LOADER_LINE = "Encoding music & rendering photo card...";
+
+const DEFAULT_MEMORIES = resolvePhotos(DEFAULT_PHOTO_IDS);
+
+
+
+type PresetKey = SongId;
+
+type TrackPreset = SongAsset & { key: SongId };
+
+const TRACK_PRESETS: TrackPreset[] = SONG_LIST.map((s) => ({ ...s, key: s.id }));
+
+export type Track =
+  | { kind: "preset"; key: PresetKey; name: string; url: string; freqs: [number, number, number] }
+  | { kind: "custom"; url: string; name: string };
+
+export { TRACK_PRESETS };
+export type { PresetKey };
+
+
+
+type MemoryItem = { preview: string; file: File; type: DuoMediaType };
+
+function useCountdown(target: number) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(id);
+  }, []);
+  const diff = Math.max(0, target - now);
+  const d = Math.floor(diff / 86400000);
+  const h = Math.floor((diff % 86400000) / 3600000);
+  const m = Math.floor((diff % 3600000) / 60000);
+  return `${String(d).padStart(2, "0")}d ${String(h).padStart(2, "0")}h ${String(m).padStart(2, "0")}m`;
+}
+
+
+export function DuoCard({ message, onLinkReady }: Props) {
+  const [phase, setPhase] = useState<"idle" | "loading" | "ready">("idle");
+  const [linkId, setLinkId] = useState<string>("");
+  const [expiresAt, setExpiresAt] = useState<number>(0);
+  const [showPartner, setShowPartner] = useState(false);
+  const [showSuccess, setShowSuccess] = useState(false);
+  const [memories, setMemories] = useState<MemoryItem[]>([]);
+  const [selectedPhotoIds, setSelectedPhotoIds] = useState<PhotoId[]>([]);
+  const [uploadedImageUrls, setUploadedImageUrls] = useState<string[]>([]);
+  const [uploadedAudioUrl, setUploadedAudioUrl] = useState<string | null>(null);
+  const [sharedMedia, setSharedMedia] = useState<{ url: string; type: DuoMediaType } | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [audioFile, setAudioFile] = useState<File | null>(null);
+  const [track, setTrack] = useState<Track>({
+    kind: "preset",
+    key: "lofi",
+    name: SONG_LIBRARY.lofi.name,
+    url: SONG_LIBRARY.lofi.url,
+    freqs: SONG_LIBRARY.lofi.freqs,
+  });
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  const audioRef = useRef<HTMLInputElement | null>(null);
+
+  const [fallbackLink, setFallbackLink] = useState<string>("");
+  const [origin, setOrigin] = useState<string>("");
+  useEffect(() => {
+    if (typeof window !== "undefined") setOrigin(window.location.origin);
+  }, []);
+
+  const link = useMemo(() => {
+    if (fallbackLink) return fallbackLink;
+    if (!linkId) return "";
+    return buildStoredCardUrl(origin || "", linkId);
+  }, [linkId, origin, fallbackLink]);
+
+
+  useEffect(() => {
+    if (link) onLinkReady?.(link);
+  }, [link, onLinkReady]);
+
+
+  const shareTo = async (platform: "WhatsApp" | "Instagram" | "Snapchat") => {
+    if (!link) return;
+    const text = `A little something for you 💛 ${link}`;
+    try {
+      await navigator.clipboard.writeText(link);
+    } catch { /* noop */ }
+    toast.success(`Link copied! Opening ${platform}...`);
+    const url =
+      platform === "WhatsApp"
+        ? `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`
+        : platform === "Instagram"
+        ? "https://instagram.com/direct/inbox/"
+        : "https://www.snapchat.com";
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
+
+
+  const addMemories = (files: FileList | null) => {
+    if (!files) return;
+    const items: MemoryItem[] = Array.from(files)
+      .filter((f) => f.type.startsWith("image/") || f.type.startsWith("video/"))
+      .slice(0, 6 - memories.length)
+      .map((f) => ({
+        preview: URL.createObjectURL(f),
+        file: f,
+        type: f.type.startsWith("video/") ? "video" as const : "image" as const,
+      }));
+    if (items.length === 0) return;
+    setMemories((m) => [...m, ...items].slice(0, 6));
+    toast.success(`${items.length} memor${items.length > 1 ? "ies" : "y"} added`);
+  };
+
+  const removeMemory = (i: number) => {
+    setMemories((m) => m.filter((_, idx) => idx !== i));
+  };
+
+  const togglePhotoId = (id: PhotoId) => {
+    setSelectedPhotoIds((ids) =>
+      ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id].slice(0, 6),
+    );
+  };
+
+  const pickPreset = (p: TrackPreset) => {
+    setTrack({ kind: "preset", key: p.key, name: p.name, url: p.url, freqs: p.freqs });
+    setAudioFile(null);
+    toast.success(`Track set: ${p.name}`);
+  };
+
+  const onAudioPick = (files: FileList | null) => {
+    const f = files?.[0];
+    if (!f) return;
+    if (!f.type.startsWith("audio/")) {
+      toast.error("Please pick an audio file");
+      return;
+    }
+    const url = URL.createObjectURL(f);
+    const name = f.name.replace(/\.[^.]+$/, "");
+    setAudioFile(f);
+    setTrack({ kind: "custom", url, name });
+    toast.success(`Your track "${name}" is ready`);
+  };
+
+  const createCard = async () => {
+    if (phase === "loading") return;
+    setPhase("loading");
+    setUploadError(null);
+    const startedAt = Date.now();
+    try {
+      const cardId = crypto.randomUUID();
+      const expiry = Date.now() + 7 * 86400000;
+      const uploaded = await Promise.all(memories.map(async (memory, index) => {
+        const extension = memory.file.name.split(".").pop()?.replace(/[^a-z0-9]/gi, "") ||
+          (memory.type === "video" ? "mp4" : "jpg");
+        const path = `${cardId}/${index}-${crypto.randomUUID()}.${extension}`;
+        const persisted = await persistDuoFile(memory.file, path, DEFAULT_MEMORIES[index % DEFAULT_MEMORIES.length]);
+        return { ...persisted, type: memory.type };
+      }));
+
+      const uploadedImages = uploaded.filter((item) => item.type === "image").map((item) => item.url);
+      const finalImages = uploadedImages.length
+        ? uploadedImages
+        : selectedPhotoIds.length
+          ? resolvePhotos(selectedPhotoIds)
+          : DEFAULT_MEMORIES;
+      const primaryMedia = uploaded[0] ?? null;
+      setUploadedImageUrls(finalImages);
+      setSharedMedia(primaryMedia);
+
+      let persistentAudioUrl: string | null = null;
+      let persistentAudioName: string | null = null;
+      if (track.kind === "custom" && audioFile) {
+        const extension = audioFile.name.split(".").pop()?.replace(/[^a-z0-9]/gi, "") || "mp3";
+        const fallbackTrack = SONG_LIBRARY[CUSTOM_UPLOAD_FALLBACK_SONG];
+        const persistedAudio = await persistDuoFile(
+          audioFile,
+          `${cardId}/audio-${crypto.randomUUID()}.${extension}`,
+          fallbackTrack.url,
+        );
+        persistentAudioUrl = persistedAudio.url;
+        persistentAudioName = track.name;
+        if (persistedAudio.usedFallback) persistentAudioName = `${fallbackTrack.name} · upload fallback`;
+      }
+      setUploadedAudioUrl(persistentAudioUrl);
+
+      const songId = track.kind === "preset" ? track.key : CUSTOM_UPLOAD_FALLBACK_SONG;
+      const { error: cardFailure } = await supabase.from("duo_cards").insert({
+        id: cardId,
+        message,
+        expires_at: new Date(expiry).toISOString(),
+        image_urls: finalImages,
+        preset_key: songId,
+        media_url: primaryMedia?.url ?? null,
+        media_type: primaryMedia?.type ?? null,
+        audio_url: persistentAudioUrl,
+        audio_name: persistentAudioName ?? (track.kind === "preset" ? track.name : null),
+      });
+      if (cardFailure) throw cardFailure;
+
+      if (uploaded.some((item) => item.usedFallback)) {
+        toast.message("Some large media used a reliable visual fallback");
+      }
+
+      const remainingDelay = Math.max(0, 1200 - (Date.now() - startedAt));
+      if (remainingDelay) await new Promise((resolve) => window.setTimeout(resolve, remainingDelay));
+      setLinkId(cardId);
+      setExpiresAt(expiry);
+      setPhase("ready");
+      setShowSuccess(true);
+      toast.success("✨ DUO Peace Card Created Successfully!");
+    } catch (error) {
+      console.error("DUO media upload failed", error);
+      const expiry = Date.now() + 7 * 86400000;
+      const songId = track.kind === "preset" ? track.key : CUSTOM_UPLOAD_FALLBACK_SONG;
+      const photoIds = selectedPhotoIds.length ? selectedPhotoIds : DEFAULT_PHOTO_IDS;
+      setFallbackLink(
+        buildCardUrl({
+          origin: origin || (typeof window !== "undefined" ? window.location.origin : ""),
+          songId,
+          photoIds,
+          message,
+          expiresAt: expiry,
+        }),
+      );
+      setUploadedImageUrls(resolvePhotos(photoIds));
+      setUploadedAudioUrl(null);
+      setSharedMedia(null);
+      setExpiresAt(expiry);
+      setPhase("ready");
+      setShowSuccess(true);
+      setUploadError(null);
+      toast.message("Cloud upload unavailable — shared your preset song & photos instead");
+    }
+  };
+
+
+
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(link);
+      toast.success("Private link copied");
+    } catch {
+      toast.error("Copy failed");
+    }
+  };
+
+  return (
+    <div className="mt-6">
+      {/* Memories picker — always available */}
+      <div
+        className="mb-4 p-4 rounded-2xl"
+        style={{
+          border: "1px solid rgba(241,229,172,0.25)",
+          background: "rgba(255,255,255,0.02)",
+        }}
+      >
+        <div className="flex items-center justify-between mb-3">
+          <p className="text-[10px] uppercase tracking-[0.3em] text-gold">Past Memories</p>
+          <span className="text-[10px] text-muted-foreground">{memories.length}/6</span>
+        </div>
+        <div className="grid grid-cols-4 gap-2">
+          {memories.map((m, i) => (
+            <div key={i} className="relative aspect-square rounded-lg overflow-hidden group" style={{ border: "1px solid rgba(241,229,172,0.25)" }}>
+              {m.type === "video" ? (
+                <video src={m.preview} className="w-full h-full object-cover" muted playsInline />
+              ) : (
+                <img src={m.preview} alt={`Memory ${i + 1}`} className="w-full h-full object-cover" />
+              )}
+              <button
+                onClick={() => removeMemory(i)}
+                className="absolute top-1 right-1 w-5 h-5 rounded-full grid place-items-center bg-black/70 text-gold"
+                aria-label="Remove memory"
+              >
+                <Trash2 size={10} />
+              </button>
+            </div>
+          ))}
+          {memories.length < 6 && (
+            <button
+              onClick={() => fileRef.current?.click()}
+              className="aspect-square rounded-lg grid place-items-center active:scale-95 transition-transform"
+              style={{
+                border: "1px dashed rgba(241,229,172,0.5)",
+                background: "rgba(241,229,172,0.04)",
+              }}
+              aria-label="Add memory photo"
+            >
+              <ImagePlus size={16} className="text-gold" />
+            </button>
+          )}
+        </div>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*,video/*"
+          multiple
+          className="hidden"
+          onChange={(e) => {
+            addMemories(e.target.files);
+            e.target.value = "";
+          }}
+        />
+        {memories.length === 0 && (
+          <p className="text-[10px] text-muted-foreground mt-2 leading-relaxed">
+             Add up to 6 photos or videos. They upload securely when you create the card.
+          </p>
+        )}
+
+        <div className="mt-4">
+          <div className="flex items-center justify-between mb-2">
+            <p className="text-[10px] uppercase tracking-[0.3em] text-gold">Shareable Memories</p>
+            <span className="text-[10px] text-muted-foreground">{selectedPhotoIds.length}/6</span>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {PHOTO_IDS.map((id) => {
+              const active = selectedPhotoIds.includes(id);
+              return (
+                <button
+                  key={id}
+                  onClick={() => togglePhotoId(id)}
+                  className="relative aspect-square rounded-lg overflow-hidden active:scale-95 transition-transform"
+                  style={{
+                    border: active
+                      ? "1px solid rgba(241,229,172,0.9)"
+                      : "1px solid rgba(241,229,172,0.15)",
+                    boxShadow: active ? "0 8px 24px -14px rgba(241,229,172,0.6)" : undefined,
+                  }}
+                  aria-pressed={active}
+                  aria-label={`Toggle ${id}`}
+                >
+                  <img
+                    src={PHOTO_LIBRARY[id]}
+                    alt={`Preset memory ${id.replace("photo_", "")}`}
+                    className="w-full h-full object-cover"
+                    style={{ opacity: active ? 1 : 0.55 }}
+                    loading="lazy"
+                  />
+                  {active && (
+                    <span className="absolute bottom-1 right-1 w-5 h-5 rounded-full grid place-items-center bg-black/70">
+                      <Check size={11} className="text-gold" />
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+
+      {/* Track picker — always available */}
+      <div
+        className="mb-4 p-4 rounded-2xl"
+        style={{
+          border: "1px solid rgba(241,229,172,0.25)",
+          background: "rgba(255,255,255,0.02)",
+        }}
+      >
+        <div className="flex items-center justify-between mb-3">
+          <p className="text-[10px] uppercase tracking-[0.3em] text-gold">Their Favorite Track</p>
+          <span className="text-[10px] text-muted-foreground truncate max-w-[55%] text-right">
+            {track.kind === "custom" ? `🎧 ${track.name}` : `${TRACK_PRESETS.find((p) => p.key === track.key)?.emoji ?? "🎵"} ${track.name}`}
+          </span>
+        </div>
+        <div className="grid grid-cols-1 gap-2">
+          {TRACK_PRESETS.map((p) => {
+            const active = track.kind === "preset" && track.key === p.key;
+            return (
+              <button
+                key={p.key}
+                onClick={() => pickPreset(p)}
+                className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-all active:scale-[0.99]"
+                style={{
+                  border: active ? "1px solid rgba(241,229,172,0.55)" : "1px solid rgba(241,229,172,0.15)",
+                  background: active
+                    ? "linear-gradient(180deg, rgba(241,229,172,0.14), rgba(241,229,172,0.02))"
+                    : "rgba(255,255,255,0.02)",
+                  boxShadow: active ? "0 8px 24px -14px rgba(241,229,172,0.4)" : undefined,
+                }}
+              >
+                <span className="text-base">{p.emoji}</span>
+                <div className="flex-1 min-w-0">
+                  <p className="text-[13px] font-medium" style={{ color: active ? "#F1E5AC" : "#EDEDED" }}>
+                    {p.name}
+                  </p>
+                  <p className="text-[10px] text-muted-foreground">{p.mood}</p>
+                </div>
+                {active && <Check size={14} className="text-gold" />}
+              </button>
+            );
+          })}
+          <button
+            onClick={() => audioRef.current?.click()}
+            className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-all active:scale-[0.99]"
+            style={{
+              border:
+                track.kind === "custom"
+                  ? "1px solid rgba(241,229,172,0.55)"
+                  : "1px dashed rgba(241,229,172,0.45)",
+              background:
+                track.kind === "custom"
+                  ? "linear-gradient(180deg, rgba(241,229,172,0.14), rgba(241,229,172,0.02))"
+                  : "rgba(241,229,172,0.03)",
+            }}
+          >
+            <Upload size={16} className="text-gold" />
+            <div className="flex-1 min-w-0">
+              <p
+                className="text-[13px] font-medium truncate"
+                style={{ color: track.kind === "custom" ? "#F1E5AC" : "#EDEDED" }}
+              >
+                {track.kind === "custom" ? track.name : "Upload their favorite song"}
+              </p>
+              <p className="text-[10px] text-muted-foreground">MP3 · WAV · M4A — shared securely with the card</p>
+            </div>
+            {track.kind === "custom" && <Check size={14} className="text-gold" />}
+          </button>
+        </div>
+        <input
+          ref={audioRef}
+          type="file"
+          accept="audio/*"
+          className="hidden"
+          onChange={(e) => {
+            onAudioPick(e.target.files);
+            e.target.value = "";
+          }}
+        />
+      </div>
+
+      {phase === "idle" && (
+        <><button
+          onClick={createCard}
+          className="w-full py-4 rounded-2xl flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
+          style={{
+            border: "1px solid rgba(241,229,172,0.5)",
+            background: "linear-gradient(180deg, rgba(241,229,172,0.12), rgba(241,229,172,0.02))",
+            boxShadow: "0 12px 40px -20px rgba(241,229,172,0.5)",
+          }}
+        >
+          <Sparkles size={16} className="text-gold" />
+          <span className="text-sm font-medium text-gold tracking-wide">
+            Create Premium DUO Card Link
+          </span>
+        </button>{uploadError && <p className="mt-2 text-center text-xs text-destructive">{uploadError}</p>}</>
+      )}
+
+      {phase === "loading" && (
+        <div
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-5 px-8 animate-fade-in"
+          style={{ background: "rgba(11,11,11,0.94)", backdropFilter: "blur(8px)" }}
+        >
+          <div
+            className="w-12 h-12 rounded-full animate-spin"
+            style={{
+              border: "2px solid rgba(241,229,172,0.15)",
+              borderTopColor: "#F1E5AC",
+            }}
+          />
+          <p className="text-[13px] text-gold tracking-wide text-center">{LOADER_LINE}</p>
+        </div>
+      )}
+
+
+      {phase === "ready" && (
+        <div
+          className="p-5 rounded-2xl animate-fade-in"
+          style={{
+            border: "1px solid rgba(241,229,172,0.45)",
+            background: "linear-gradient(180deg, rgba(241,229,172,0.08), rgba(241,229,172,0.02))",
+            boxShadow: "0 20px 60px -30px rgba(241,229,172,0.5)",
+          }}
+        >
+          <p className="text-[10px] uppercase tracking-[0.3em] text-gold mb-3">✨ DUO Card Ready</p>
+          <div
+            className="flex items-center gap-2 px-3 py-3 rounded-xl mb-3"
+            style={{ background: "rgba(0,0,0,0.4)", border: "1px solid rgba(241,229,172,0.2)" }}
+          >
+            <Link2 size={14} className="text-gold shrink-0" />
+            <p className="text-[11px] text-foreground/90 truncate font-mono">{link}</p>
+            <button onClick={copyLink} className="ml-auto text-gold shrink-0 active:scale-90 transition-transform">
+              <Copy size={14} />
+            </button>
+          </div>
+          <div
+            className="px-3 py-2 rounded-lg mb-4 text-[11px] text-foreground/80 leading-relaxed"
+            style={{ background: "rgba(241,229,172,0.06)", border: "1px solid rgba(241,229,172,0.2)" }}
+          >
+            ⏳ <span className="text-gold">Self-Destruct Protocol Active:</span> This private link
+            and its storage will permanently expire in 7 days.
+          </div>
+          <div className="grid grid-cols-3 gap-2 mb-2">
+            {(["WhatsApp", "Instagram", "Snapchat"] as const).map((p) => (
+              <button
+                key={p}
+                onClick={() => shareTo(p)}
+                className="py-3 rounded-xl flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform"
+                style={{
+                  border: "1px solid rgba(241,229,172,0.5)",
+                  background: "linear-gradient(180deg, rgba(241,229,172,0.12), rgba(241,229,172,0.02))",
+                }}
+              >
+                <MessageCircle size={13} className="text-gold" />
+                <span className="text-[12px] font-semibold tracking-wide text-gold">{p}</span>
+              </button>
+            ))}
+          </div>
+          <button
+            onClick={() => setShowPartner(true)}
+            className="w-full py-3 rounded-xl flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
+            style={{
+              background: "#F1E5AC",
+              color: "#0B0B0B",
+              boxShadow: "0 10px 30px -14px rgba(241,229,172,0.7)",
+            }}
+          >
+            <Eye size={15} />
+            <span className="text-sm font-semibold tracking-wide">Preview</span>
+          </button>
+
+        </div>
+      )}
+
+      {showSuccess && !showPartner && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center px-5 pb-8 animate-fade-in"
+          style={{ background: "rgba(11,11,11,0.92)", backdropFilter: "blur(10px)" }}
+        >
+          <div
+            className="w-full max-w-sm p-6 rounded-3xl relative"
+            style={{
+              border: "1px solid rgba(241,229,172,0.45)",
+              background: "linear-gradient(180deg, rgba(241,229,172,0.10), rgba(241,229,172,0.02)), #0B0B0B",
+              boxShadow: "0 30px 80px -40px rgba(241,229,172,0.6)",
+            }}
+          >
+            <button
+              onClick={() => setShowSuccess(false)}
+              className="absolute top-4 right-4 text-muted-foreground active:scale-90 transition-transform"
+              aria-label="Close"
+            >
+              <X size={16} />
+            </button>
+            <p className="text-[10px] uppercase tracking-[0.3em] text-gold">Card Created</p>
+            <h3 className="mt-2 text-lg font-display font-light text-foreground leading-snug">
+              ✨ Your DUO Peace Card is ready
+            </h3>
+            <div
+              className="flex items-center gap-2 px-3 py-3 rounded-xl my-4"
+              style={{ background: "rgba(0,0,0,0.5)", border: "1px solid rgba(241,229,172,0.2)" }}
+            >
+              <Link2 size={14} className="text-gold shrink-0" />
+              <p className="text-[11px] text-foreground/90 truncate font-mono">{link}</p>
+            </div>
+            <button
+              onClick={() => setShowPartner(true)}
+              className="w-full py-3.5 rounded-xl flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
+              style={{ background: "#F1E5AC", color: "#0B0B0B" }}
+            >
+              <Eye size={15} />
+              <span className="text-sm font-semibold tracking-wide">Preview Partner View 👁️</span>
+            </button>
+            <button
+              onClick={async () => {
+                await copyLink();
+                setShowSuccess(false);
+              }}
+              className="mt-2 w-full py-3.5 rounded-xl flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
+              style={{
+                border: "1px solid rgba(241,229,172,0.5)",
+                background: "linear-gradient(180deg, rgba(241,229,172,0.12), rgba(241,229,172,0.02))",
+              }}
+            >
+              <Copy size={15} className="text-gold" />
+              <span className="text-sm font-semibold tracking-wide text-gold">Copy &amp; Share Link 🔗</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {showPartner && (
+        <PartnerView
+          message={message}
+          expiresAt={expiresAt || Date.now() + 7 * 86400000}
+          memories={uploadedImageUrls.length ? uploadedImageUrls : DEFAULT_MEMORIES}
+          track={
+            uploadedAudioUrl && track.kind === "custom"
+              ? { kind: "custom", url: uploadedAudioUrl, name: track.name }
+              : track
+          }
+          mediaUrl={sharedMedia?.url}
+          mediaType={sharedMedia?.type}
+          onClose={() => setShowPartner(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+/* -------------------- Partner View -------------------- */
+
+type AudioEngine = {
+  kind: "ambient";
+  ctx: AudioContext;
+  master: GainNode;
+  oscillators: OscillatorNode[];
+  lfo: OscillatorNode;
+};
+
+function createAmbient(freqs: [number, number, number]): AudioEngine {
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  const ctx = new AudioCtx();
+  const master = ctx.createGain();
+  master.gain.value = 0;
+  master.connect(ctx.destination);
+
+  const oscillators = freqs.map((f) => {
+    const o = ctx.createOscillator();
+    o.type = "sine";
+    o.frequency.value = f;
+    const g = ctx.createGain();
+    g.gain.value = 0.15;
+    o.connect(g).connect(master);
+    o.start();
+    return o;
+  });
+
+  const lfo = ctx.createOscillator();
+  lfo.frequency.value = 0.15;
+  const lfoGain = ctx.createGain();
+  lfoGain.gain.value = 0.05;
+  lfo.connect(lfoGain).connect(master.gain);
+  lfo.start();
+
+  master.gain.linearRampToValueAtTime(0.18, ctx.currentTime + 1.2);
+
+  return { kind: "ambient", ctx, master, oscillators, lfo };
+}
+
+export function PartnerView({
+  message,
+  expiresAt,
+  memories,
+  track,
+  mediaUrl,
+  mediaType,
+  onClose,
+}: {
+  message: string;
+  expiresAt: number;
+  memories: string[];
+  track: Track;
+  mediaUrl?: string | null;
+  mediaType?: DuoMediaType | null;
+  onClose: () => void;
+}) {
+  const [entered, setEntered] = useState(false);
+  const [playing, setPlaying] = useState(true);
+  const [typed, setTyped] = useState("");
+  const [slide, setSlide] = useState(0);
+  const [mediaLoading, setMediaLoading] = useState(Boolean(mediaUrl));
+  const [mediaFailed, setMediaFailed] = useState(false);
+  const engineRef = useRef<AudioEngine | null>(null);
+  const htmlAudioRef = useRef<HTMLAudioElement | null>(null);
+  const countdown = useCountdown(expiresAt);
+
+  useEffect(() => {
+    if (!entered) return;
+    let i = 0;
+    const id = setInterval(() => {
+      i++;
+      setTyped(message.slice(0, i));
+      if (i >= message.length) clearInterval(id);
+    }, 35);
+    return () => clearInterval(id);
+  }, [entered, message]);
+
+  useEffect(() => {
+    if (!entered || memories.length <= 1) return;
+    const id = setInterval(() => setSlide((s) => (s + 1) % memories.length), 3500);
+    return () => clearInterval(id);
+  }, [entered, memories.length]);
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      const eng = engineRef.current;
+      if (eng) {
+        try {
+          eng.master.gain.cancelScheduledValues(eng.ctx.currentTime);
+          eng.master.gain.setValueAtTime(eng.master.gain.value, eng.ctx.currentTime);
+          eng.master.gain.linearRampToValueAtTime(0, eng.ctx.currentTime + 0.3);
+          setTimeout(() => eng.ctx.close(), 400);
+        } catch { /* noop */ }
+        engineRef.current = null;
+      }
+      const a = htmlAudioRef.current;
+      if (a) {
+        try {
+          a.pause();
+        } catch { /* noop */ }
+      }
+    };
+  }, []);
+
+  const startAmbientFallback = async (silent?: boolean) => {
+    try {
+      const eng = createAmbient(track.kind === "preset" ? track.freqs : [220, 261.63, 329.63]);
+      if (eng.ctx.state === "suspended") await eng.ctx.resume();
+      engineRef.current = eng;
+      if (!silent) toast.message("Playing an ambient version instead ✨");
+    } catch {
+      /* noop */
+    }
+  };
+
+  const playAudioEl = async () => {
+    const audio = htmlAudioRef.current;
+    if (!audio) throw new Error("audio element unavailable");
+
+    audio.muted = false;
+    audio.volume = 0.85;
+    await audio.play();
+  };
+
+
+  const enter = async () => {
+    setEntered(true);
+    try {
+      // The pre-mounted element is played directly inside this tap gesture.
+      // Required by iOS Safari and other strict mobile browsers.
+      await playAudioEl();
+      setPlaying(true);
+    } catch {
+      setPlaying(false);
+      await startAmbientFallback(track.kind === "preset");
+      setPlaying(true);
+    }
+  };
+
+  const togglePlay = async () => {
+    const a = htmlAudioRef.current;
+    if (a && !engineRef.current) {
+      if (playing) {
+        a.pause();
+        setPlaying(false);
+      } else {
+        try {
+          await a.play();
+          setPlaying(true);
+        } catch {
+          toast.error("Playback blocked");
+        }
+      }
+      return;
+    }
+    const eng = engineRef.current;
+    if (!eng) return;
+    const now = eng.ctx.currentTime;
+    if (playing) {
+      eng.master.gain.cancelScheduledValues(now);
+      eng.master.gain.setValueAtTime(eng.master.gain.value, now);
+      eng.master.gain.linearRampToValueAtTime(0, now + 0.25);
+      setPlaying(false);
+    } else {
+      if (eng.ctx.state === "suspended") await eng.ctx.resume();
+      eng.master.gain.cancelScheduledValues(now);
+      eng.master.gain.setValueAtTime(eng.master.gain.value, now);
+      eng.master.gain.linearRampToValueAtTime(0.18, now + 0.4);
+      setPlaying(true);
+    }
+  };
+
+  const trackLabel =
+    track.kind === "custom"
+      ? `🎧 ${track.name}`
+      : `${TRACK_PRESETS.find((p) => p.key === track.key)?.emoji ?? "🎵"} ${track.name}`;
+
+  return (
+    <div className="fixed inset-0 z-50 bg-[#0B0B0B] overflow-y-auto">
+      <audio
+        ref={htmlAudioRef}
+        src={track.url}
+        preload="auto"
+        loop
+        playsInline
+        className="hidden"
+      />
+
+      <button
+        onClick={onClose}
+        className="absolute top-4 left-4 z-20 w-9 h-9 rounded-full grid place-items-center"
+        style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(241,229,172,0.25)" }}
+        aria-label="Close preview"
+      >
+        <X size={16} className="text-gold" />
+      </button>
+
+      {!entered ? (
+        <div className="min-h-full flex flex-col items-center justify-center px-8 text-center">
+          {mediaUrl && !mediaFailed && (
+            <div className="relative w-full rounded-2xl overflow-hidden mb-6" style={{ border: "1px solid rgba(241,229,172,0.25)" }}>
+              {mediaLoading && <div className="absolute inset-0 z-10 grid place-items-center bg-background/80"><div className="w-7 h-7 rounded-full border-2 border-gold/20 border-t-gold animate-spin" /></div>}
+              {mediaType === "video" ? (
+                <video src={mediaUrl} controls autoPlay muted playsInline className="w-full max-h-[65vh] object-contain" onLoadedData={() => setMediaLoading(false)} onError={() => { setMediaLoading(false); setMediaFailed(true); }} />
+              ) : (
+                <img src={mediaUrl} alt="Shared memory" className="w-full max-h-[65vh] object-contain" onLoad={() => setMediaLoading(false)} onError={() => { setMediaLoading(false); setMediaFailed(true); }} />
+              )}
+            </div>
+          )}
+          {mediaFailed && <div className="mb-6 p-4 rounded-xl text-center text-xs text-muted-foreground card-surface">This memory couldn't load. The message is still here for you.</div>}
+
+          {!mediaUrl && <div
+            className="w-20 h-20 rounded-full grid place-items-center mb-8 animate-pulse"
+            style={{
+              border: "1px solid rgba(241,229,172,0.5)",
+              background: "radial-gradient(circle, rgba(241,229,172,0.2), transparent 70%)",
+              boxShadow: "0 0 40px rgba(241,229,172,0.3)",
+            }}
+          >
+            <Music size={30} className="text-gold" />
+          </div>}
+          <p className="text-[10px] uppercase tracking-[0.35em] text-gold mb-4">Private Invitation</p>
+          <h2 className="text-xl font-display font-light text-foreground leading-relaxed max-w-sm">
+            A private digital peace offering has been created for you by your partner.
+          </h2>
+          <div
+            className="mt-6 px-4 py-2 rounded-full flex items-center gap-2"
+            style={{ border: "1px solid rgba(241,229,172,0.35)", background: "rgba(241,229,172,0.05)" }}
+          >
+            <Music size={12} className="text-gold" />
+            <span className="text-[11px] text-gold/90 tracking-wide">Chosen for you: {trackLabel}</span>
+          </div>
+          <p className="text-sm text-muted-foreground mt-6 flex items-center gap-2">
+            <Headphones size={14} className="text-gold" />
+            Put on earphones and tap below to unlock.
+          </p>
+          <button
+            onClick={enter}
+            className="mt-10 px-8 py-4 rounded-full active:scale-95 transition-transform"
+            style={{
+              background: "#F1E5AC",
+              color: "#0B0B0B",
+              boxShadow: "0 20px 60px -20px rgba(241,229,172,0.6)",
+            }}
+          >
+            <span className="text-sm font-semibold tracking-[0.15em]">TAP TO ENTER & LISTEN</span>
+          </button>
+        </div>
+      ) : (
+        <div className="min-h-full px-6 pt-16 pb-32 animate-fade-in">
+          <div
+            className="absolute top-4 right-4 z-20 px-3 py-1.5 rounded-full flex items-center gap-1.5"
+            style={{
+              background: "rgba(0,0,0,0.5)",
+              border: "1px solid rgba(241,229,172,0.25)",
+              opacity: 0.85,
+            }}
+          >
+            <Clock size={11} className="text-gold" />
+            <span className="text-[10px] text-gold/90 font-mono tracking-wide">{countdown}</span>
+          </div>
+
+          {mediaUrl && !mediaFailed ? (
+            <div className="relative w-full rounded-xl overflow-hidden mb-6" style={{ border: "1px solid rgba(241,229,172,0.25)" }}>
+              {mediaLoading && <div className="absolute inset-0 z-10 grid place-items-center bg-background/80"><div className="w-7 h-7 rounded-full border-2 border-gold/20 border-t-gold animate-spin" /></div>}
+              {mediaType === "video" ? (
+                <video src={mediaUrl} controls autoPlay loop playsInline className="w-full max-h-[65vh] object-contain" onLoadedData={() => setMediaLoading(false)} onError={() => { setMediaLoading(false); setMediaFailed(true); }} />
+              ) : (
+                <img src={mediaUrl} alt="Shared memory" className="w-full object-cover rounded-xl" onLoad={() => setMediaLoading(false)} onError={() => { setMediaLoading(false); setMediaFailed(true); }} />
+              )}
+            </div>
+          ) : (
+            <div
+              className="relative w-full aspect-square rounded-2xl overflow-hidden mb-6"
+              style={{ border: "1px solid rgba(241,229,172,0.25)" }}
+            >
+              {memories.map((src, i) => (
+                <img
+                  key={i}
+                  src={src}
+                  alt={`Memory ${i + 1}`}
+                  className="absolute inset-0 w-full h-full object-cover transition-opacity duration-1000"
+                  style={{ opacity: slide === i ? 1 : 0 }}
+                />
+              ))}
+              <div
+                className="absolute inset-0"
+                style={{ background: "linear-gradient(180deg, transparent 40%, rgba(11,11,11,0.9))" }}
+              />
+            </div>
+          )}
+
+          <div
+            className="min-h-[140px] p-5 rounded-2xl"
+            style={{
+              border: "1px solid rgba(241,229,172,0.3)",
+              background: "linear-gradient(180deg, rgba(241,229,172,0.06), rgba(241,229,172,0.01))",
+            }}
+          >
+            <p className="text-[10px] uppercase tracking-[0.3em] text-gold mb-3">A Message For You</p>
+            <p className="text-[15px] leading-relaxed text-foreground/95">
+              {typed}
+              <span className="inline-block w-0.5 h-4 ml-0.5 bg-gold align-middle animate-pulse" />
+            </p>
+          </div>
+
+          <div
+            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 px-4 py-2.5 rounded-full max-w-[90vw]"
+            style={{
+              background: "rgba(11,11,11,0.85)",
+              border: "1px solid rgba(241,229,172,0.4)",
+              boxShadow: "0 20px 40px -20px rgba(241,229,172,0.4)",
+              backdropFilter: "blur(12px)",
+            }}
+          >
+            <button onClick={togglePlay} className="text-gold active:scale-90 transition-transform">
+              {playing ? <Pause size={16} /> : <Play size={16} />}
+            </button>
+            <div className="flex items-end gap-0.5 h-4">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <span
+                  key={i}
+                  className="w-0.5 bg-gold rounded-full"
+                  style={{
+                    height: playing ? `${30 + ((i * 17) % 70)}%` : "20%",
+                    animation: playing
+                      ? `eq 0.9s ease-in-out ${i * 0.12}s infinite alternate`
+                      : undefined,
+                  }}
+                />
+              ))}
+            </div>
+            <span className="text-[11px] text-foreground/90 whitespace-nowrap truncate max-w-[45vw]">
+              {playing ? "Playing" : "Paused"}: {trackLabel}
+            </span>
+          </div>
+
+          <style>{`@keyframes eq { from { height: 20%; } to { height: 90%; } }`}</style>
+        </div>
+      )}
+    </div>
+  );
+}
