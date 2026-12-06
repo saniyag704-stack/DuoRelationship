@@ -11,8 +11,7 @@
 
 ### 1. GitHub Pages (100% Free Forever — Zero Billing, Auto-Updates on `git push`)
 - 🔗 **URL:** https://saniyag704-stack.github.io/DuoRelationship/
-- ⚙️ **Workflow Ready:** `.github/workflows/deploy-pages.yml` repo me add ho chuka hai (har `git push` par static SPA build banakar automatically deploy karta hai).
-- 👆 **1-Time Setup (5 Seconds):** GitHub repo me **Settings → Pages → Build and deployment → Source** ko **GitHub Actions** par set karein — uske baad hamesha 24/7 live chalega (bina kisi card/billing ke).
+- ✅ **Status:** Active 24/7 permanent hosting enabled via `.github/workflows/deploy-pages.yml` (har `git push` par auto-update hota hai, bina kisi billing/card ke).
 
 ### 2. Firebase Hosting — Free Spark Plan (Zero Billing, No Server Needed)
 - 🔗 **URL Pattern:** `https://<your-firebase-project-id>.web.app/`
