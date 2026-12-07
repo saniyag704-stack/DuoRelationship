@@ -29,6 +29,109 @@ export function fileToDataUrl(file: File | Blob): Promise<string> {
   });
 }
 
+function toBase64Url(base64: string): string {
+  return base64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function renderDataUrlFromBitmap(
+  bitmap: ImageBitmap,
+  maxEdge: number,
+  mimeType: "image/webp" | "image/jpeg",
+  quality: number,
+): string | null {
+  const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
+  const width = Math.max(1, Math.round(bitmap.width * scale));
+  const height = Math.max(1, Math.round(bitmap.height * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.drawImage(bitmap, 0, 0, width, height);
+  const url = canvas.toDataURL(mimeType, quality);
+  return url.startsWith(`data:${mimeType};base64,`) ? url : null;
+}
+
+/**
+ * Compresses user gallery images into compact URL-safe tokens (`w:...` / `j:...`)
+ * so partner links carry the user's actual photos across devices without cloud billing.
+ */
+export async function encodeGalleryImagesForLink(files: File[]): Promise<string[]> {
+  if (typeof window === "undefined" || files.length === 0) return [];
+  const totalBudgetChars = files.length <= 2 ? 4800 : 8400;
+  const perImageBudget = Math.max(1150, Math.floor(totalBudgetChars / files.length));
+  const steps: Array<[number, number]> =
+    files.length === 1
+      ? [
+          [340, 0.62],
+          [260, 0.54],
+          [200, 0.45],
+          [150, 0.38],
+          [112, 0.32],
+        ]
+      : files.length === 2
+        ? [
+            [240, 0.54],
+            [180, 0.46],
+            [140, 0.38],
+            [110, 0.32],
+          ]
+        : [
+            [180, 0.48],
+            [140, 0.4],
+            [112, 0.34],
+            [92, 0.28],
+          ];
+
+  const tokens: string[] = [];
+
+  for (const file of files.slice(0, 6)) {
+    if (!file.type.startsWith("image/")) continue;
+    let bitmap: ImageBitmap | null = null;
+    try {
+      bitmap = await createImageBitmap(file);
+      let bestToken: string | null = null;
+
+      for (const [edge, quality] of steps) {
+        const webpUrl = renderDataUrlFromBitmap(bitmap, edge, "image/webp", quality);
+        const jpegUrl = webpUrl
+          ? null
+          : renderDataUrlFromBitmap(bitmap, edge, "image/jpeg", quality);
+        const chosen = webpUrl ?? jpegUrl;
+        if (!chosen) continue;
+
+        const prefix = webpUrl ? "w:" : "j:";
+        const rawB64 = chosen.split(",")[1] ?? "";
+        const token = `${prefix}${toBase64Url(rawB64)}`;
+        bestToken = token;
+
+        if (token.length <= perImageBudget) {
+          break;
+        }
+      }
+
+      if (bestToken) {
+        tokens.push(bestToken);
+      }
+    } catch (error) {
+      console.warn("Could not encode gallery photo for link", error);
+    } finally {
+      bitmap?.close?.();
+    }
+  }
+
+  return tokens;
+}
+
+/** High-clarity browser preview copy for the card creator modal. */
+export async function encodeFileForPreviewDataUrl(file: File): Promise<string> {
+  if (file.type.startsWith("image/")) {
+    const compressed = await compressImage(file);
+    return fileToDataUrl(compressed);
+  }
+  return fileToDataUrl(file);
+}
+
 /** Gallery photos from phones are huge — shrink them so uploads actually finish. */
 export async function compressImage(file: File): Promise<File> {
   if (typeof window === "undefined") return file;
@@ -93,7 +196,6 @@ export async function persistDuoFile(
       return { url: await fileToDataUrl(payload), usedFallback: false };
     }
     if (isImage) {
-      // Last resort for very large photos: shrink hard, but keep the user's own photo.
       try {
         const tiny = await compressImage(new File([payload], payload.name, { type: payload.type }));
         if (tiny.size <= MAX_DATA_URL_BYTES) {

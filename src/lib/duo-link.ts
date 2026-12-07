@@ -44,6 +44,33 @@ export function buildStoredCardUrl(origin: string, cardId: string): string {
   return `${getShareOrigin(origin)}${BASE_PREFIX}/view-card?${params.toString()}`;
 }
 
+function fromBase64Url(token: string): string {
+  const std = token.replace(/-/g, "+").replace(/_/g, "/");
+  const pad = std.length % 4 === 0 ? "" : "=".repeat(4 - (std.length % 4));
+  return `${std}${pad}`;
+}
+
+export function decodePortablePhotosFromHash(hash: string): string[] {
+  const cleanHash = hash.replace(/^#/, "");
+  if (!cleanHash) return [];
+  const params = new URLSearchParams(cleanHash);
+  const raw = params.get("p");
+  if (!raw) return [];
+
+  return raw
+    .split(".")
+    .map((part) => {
+      if (part.startsWith("w:") && part.length > 10) {
+        return `data:image/webp;base64,${fromBase64Url(part.slice(2))}`;
+      }
+      if (part.startsWith("j:") && part.length > 10) {
+        return `data:image/jpeg;base64,${fromBase64Url(part.slice(2))}`;
+      }
+      return null;
+    })
+    .filter((url): url is string => Boolean(url));
+}
+
 export async function fetchStoredCard(cardId: string): Promise<DuoCardPayload> {
   const { data, error } = await supabase
     .from("duo_cards")
@@ -62,7 +89,7 @@ export async function fetchStoredCard(cardId: string): Promise<DuoCardPayload> {
   return {
     message: data.message,
     expiresAt: new Date(data.expires_at).getTime(),
-    images: data.image_urls.length ? data.image_urls : FALLBACK_MEMORIES,
+    images: data.image_urls,
     photoIds: DEFAULT_PHOTO_IDS,
     song,
     songId: song.id,
@@ -73,31 +100,47 @@ export async function fetchStoredCard(cardId: string): Promise<DuoCardPayload> {
   };
 }
 
-/** Builds the deterministic, self-contained share URL. */
+/** Builds the deterministic, self-contained share URL including compressed user gallery photos. */
 export function buildCardUrl(opts: {
   origin: string;
   songId: SongId;
-  photoIds: PhotoId[];
+  photoIds?: PhotoId[];
+  photoTokens?: string[];
+  customAudioName?: string | null;
   message: string;
   expiresAt: number;
 }): string {
   const params = new URLSearchParams();
   params.set("view", "card");
   params.set("song", opts.songId);
-  params.set("photos", (opts.photoIds.length ? opts.photoIds : DEFAULT_PHOTO_IDS).join(","));
+  if (opts.photoIds && opts.photoIds.length > 0) {
+    params.set("photos", opts.photoIds.join(","));
+  }
+  if (opts.customAudioName?.trim()) {
+    params.set("an", opts.customAudioName.trim());
+  }
   params.set("msg", opts.message);
   params.set("exp", String(opts.expiresAt));
-  return `${getShareOrigin(opts.origin)}${BASE_PREFIX}/?${params.toString()}`;
+
+  const base = `${getShareOrigin(opts.origin)}${BASE_PREFIX}/?${params.toString()}`;
+  if (opts.photoTokens && opts.photoTokens.length > 0) {
+    return `${base}#p=${opts.photoTokens.join(".")}`;
+  }
+  return base;
 }
 
-/** Never throws — always returns a renderable card, URL params take priority. */
-export function decodeCardFromSearch(search: string): DuoCardPayload {
+/** Never throws — always returns a renderable card, prioritizing user gallery photos from URL hash. */
+export function decodeCardFromSearch(search: string, hash?: string): DuoCardPayload {
   const p = new URLSearchParams(search);
   const rawMsg = p.get("msg");
   const message = rawMsg && rawMsg.trim() ? rawMsg : FALLBACK_MESSAGE;
 
   const songId = (p.get("song") ?? "") as SongId;
   const song = resolveSong(songId);
+  const customTrackName = p.get("an")?.trim() || null;
+
+  const rawHash = hash ?? (typeof window !== "undefined" ? window.location.hash : "");
+  const hashImages = decodePortablePhotosFromHash(rawHash);
 
   const photoIds = (p.get("photos") ?? "")
     .split(",")
@@ -108,21 +151,23 @@ export function decodeCardFromSearch(search: string): DuoCardPayload {
   const expiresAt =
     Number.isFinite(expRaw) && expRaw > Date.now() ? expRaw : Date.now() + 7 * 86400000;
 
-  const ids = photoIds.length ? photoIds : DEFAULT_PHOTO_IDS;
-
-  console.info("[DUO] shared card params", { songId: song.id, photoIds: ids });
+  const images = hashImages.length
+    ? hashImages
+    : photoIds.length
+      ? photoIds.map((id) => PHOTO_LIBRARY[id])
+      : [];
 
   return {
     message,
     expiresAt,
-    images: resolvePhotos(ids),
-    photoIds: ids,
-    song,
+    images,
+    photoIds,
+    song: customTrackName ? { ...song, name: `${customTrackName} · ${song.name}` } : song,
     songId: song.id,
     mediaUrl: null,
     mediaType: null,
     audioUrl: null,
-    trackName: null,
+    trackName: customTrackName,
   };
 }
 

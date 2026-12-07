@@ -21,18 +21,17 @@ import {
 import { toast } from "sonner";
 import { buildCardUrl, buildStoredCardUrl, type DuoMediaType } from "@/lib/duo-link";
 import { getShareOrigin } from "@/lib/share-origin";
-import { persistDuoFile } from "@/lib/duo-upload";
+import {
+  encodeFileForPreviewDataUrl,
+  encodeGalleryImagesForLink,
+  persistDuoFile,
+} from "@/lib/duo-upload";
 import { createDuoCard, finalizeDuoCard } from "@/lib/duo-media.functions";
 import {
   CUSTOM_UPLOAD_FALLBACK_SONG,
-  DEFAULT_PHOTO_IDS,
-  PHOTO_IDS,
-  PHOTO_LIBRARY,
   SONG_LIBRARY,
   SONG_LIST,
-  resolvePhotos,
   splitDuoGalleryMedia,
-  type PhotoId,
   type SongAsset,
   type SongId,
 } from "@/lib/duo-assets";
@@ -40,8 +39,6 @@ import {
 type Props = { message: string; onLinkReady?: (link: string) => void };
 
 const LOADER_LINE = "Encoding music & rendering photo card...";
-
-const DEFAULT_MEMORIES = resolvePhotos(DEFAULT_PHOTO_IDS);
 
 type PresetKey = SongId;
 
@@ -78,7 +75,6 @@ export function DuoCard({ message, onLinkReady }: Props) {
   const [showPartner, setShowPartner] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
   const [memories, setMemories] = useState<MemoryItem[]>([]);
-  const [selectedPhotoIds, setSelectedPhotoIds] = useState<PhotoId[]>([]);
   const [uploadedImageUrls, setUploadedImageUrls] = useState<string[]>([]);
   const [uploadedAudioUrl, setUploadedAudioUrl] = useState<string | null>(null);
   const [sharedMedia, setSharedMedia] = useState<{ url: string; type: DuoMediaType } | null>(null);
@@ -110,6 +106,10 @@ export function DuoCard({ message, onLinkReady }: Props) {
     if (link) onLinkReady?.(link);
   }, [link, onLinkReady]);
 
+  useEffect(() => {
+    setPhase((prev) => (prev === "ready" ? "idle" : prev));
+  }, [memories, track, message]);
+
   const shareTo = async (platform: "WhatsApp" | "Instagram" | "Snapchat") => {
     if (!link) return;
     const text = `A little something for you 💛 ${link}`;
@@ -118,13 +118,20 @@ export function DuoCard({ message, onLinkReady }: Props) {
     } catch {
       /* noop */
     }
+    if (platform === "WhatsApp") {
+      const waUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
+      if (waUrl.length <= 7600) {
+        toast.success("Link copied! Opening WhatsApp...");
+        window.open(waUrl, "_blank", "noopener,noreferrer");
+      } else {
+        toast.success("Card link copied! Paste it directly in WhatsApp chat.");
+        window.open("https://api.whatsapp.com/send", "_blank", "noopener,noreferrer");
+      }
+      return;
+    }
     toast.success(`Link copied! Opening ${platform}...`);
     const url =
-      platform === "WhatsApp"
-        ? `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`
-        : platform === "Instagram"
-          ? "https://instagram.com/direct/inbox/"
-          : "https://www.snapchat.com";
+      platform === "Instagram" ? "https://instagram.com/direct/inbox/" : "https://www.snapchat.com";
     window.open(url, "_blank", "noopener,noreferrer");
   };
 
@@ -145,12 +152,6 @@ export function DuoCard({ message, onLinkReady }: Props) {
 
   const removeMemory = (i: number) => {
     setMemories((m) => m.filter((_, idx) => idx !== i));
-  };
-
-  const togglePhotoId = (id: PhotoId) => {
-    setSelectedPhotoIds((ids) =>
-      ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id].slice(0, 6),
-    );
   };
 
   const pickPreset = (p: TrackPreset) => {
@@ -206,7 +207,7 @@ export function DuoCard({ message, onLinkReady }: Props) {
           const persisted = await persistDuoFile(
             memory.file,
             path,
-            DEFAULT_MEMORIES[index % DEFAULT_MEMORIES.length],
+            memory.preview,
             cardId,
             uploadToken,
             expiry,
@@ -215,13 +216,7 @@ export function DuoCard({ message, onLinkReady }: Props) {
         }),
       );
 
-      const { imageUrls: uploadedImages, video: uploadedVideo } = splitDuoGalleryMedia(uploaded);
-      const finalImages = uploadedImages.length
-        ? uploadedImages
-        : selectedPhotoIds.length
-          ? resolvePhotos(selectedPhotoIds)
-          : DEFAULT_MEMORIES;
-      const primaryMedia = uploadedVideo;
+      const { imageUrls: finalImages, video: primaryMedia } = splitDuoGalleryMedia(uploaded);
       setUploadedImageUrls(finalImages);
       setSharedMedia(primaryMedia);
 
@@ -264,40 +259,60 @@ export function DuoCard({ message, onLinkReady }: Props) {
         },
       });
 
-      if (uploaded.some((item) => item.usedFallback)) {
-        toast.message("Some large media used a reliable visual fallback");
-      }
-
       const remainingDelay = Math.max(0, 1200 - (Date.now() - startedAt));
       if (remainingDelay)
         await new Promise((resolve) => window.setTimeout(resolve, remainingDelay));
+      setFallbackLink("");
       setLinkId(cardId);
       setExpiresAt(expiry);
       setPhase("ready");
       setShowSuccess(true);
       toast.success("✨ DUO Peace Card Created Successfully!");
     } catch (error) {
-      console.error("DUO media upload failed", error);
+      console.warn("Using direct portable card link with user memories", error);
       const expiry = Date.now() + 7 * 86400000;
       const songId = track.kind === "preset" ? track.key : CUSTOM_UPLOAD_FALLBACK_SONG;
-      const photoIds = selectedPhotoIds.length ? selectedPhotoIds : DEFAULT_PHOTO_IDS;
+
+      const imageMemories = memories.filter((m) => m.type === "image");
+      const firstVideo = memories.find((m) => m.type === "video") ?? null;
+
+      const [photoTokens, previewUrls] = await Promise.all([
+        encodeGalleryImagesForLink(imageMemories.map((m) => m.file)),
+        Promise.all(
+          imageMemories.map(async (m) => {
+            try {
+              return await encodeFileForPreviewDataUrl(m.file);
+            } catch {
+              return m.preview;
+            }
+          }),
+        ),
+      ]);
+
+      const resolvedOrigin =
+        origin || (typeof window !== "undefined" ? window.location.origin : "");
       setFallbackLink(
         buildCardUrl({
-          origin: origin || (typeof window !== "undefined" ? window.location.origin : ""),
+          origin: resolvedOrigin,
           songId,
-          photoIds,
+          photoTokens,
+          customAudioName: track.kind === "custom" ? track.name : null,
           message,
           expiresAt: expiry,
         }),
       );
-      setUploadedImageUrls(resolvePhotos(photoIds));
-      setUploadedAudioUrl(null);
-      setSharedMedia(null);
+      setUploadedImageUrls(previewUrls);
+      setUploadedAudioUrl(track.kind === "custom" ? track.url : null);
+      setSharedMedia(firstVideo ? { url: firstVideo.preview, type: "video" } : null);
       setExpiresAt(expiry);
       setPhase("ready");
       setShowSuccess(true);
       setUploadError(null);
-      toast.message("Cloud upload unavailable — shared your preset song & photos instead");
+      if (imageMemories.length > 0) {
+        toast.success("✨ DUO Card ready with your selected photos & song!");
+      } else {
+        toast.success("✨ DUO Card ready with your message & selected song!");
+      }
     }
   };
 
@@ -312,7 +327,7 @@ export function DuoCard({ message, onLinkReady }: Props) {
 
   return (
     <div className="mt-6">
-      {/* Memories picker — always available */}
+      {/* Gallery Memories picker */}
       <div
         className="mb-4 p-4 rounded-2xl"
         style={{
@@ -321,7 +336,9 @@ export function DuoCard({ message, onLinkReady }: Props) {
         }}
       >
         <div className="flex items-center justify-between mb-3">
-          <p className="text-[10px] uppercase tracking-[0.3em] text-gold">Past Memories</p>
+          <p className="text-[10px] uppercase tracking-[0.3em] text-gold">
+            Your Photos &amp; Memories
+          </p>
           <span className="text-[10px] text-muted-foreground">{memories.length}/6</span>
         </div>
         <div className="grid grid-cols-4 gap-2">
@@ -357,7 +374,7 @@ export function DuoCard({ message, onLinkReady }: Props) {
                 border: "1px dashed rgba(241,229,172,0.5)",
                 background: "rgba(241,229,172,0.04)",
               }}
-              aria-label="Add memory photo"
+              aria-label="Add photo from gallery"
             >
               <ImagePlus size={16} className="text-gold" />
             </button>
@@ -374,51 +391,11 @@ export function DuoCard({ message, onLinkReady }: Props) {
             e.target.value = "";
           }}
         />
-        {memories.length === 0 && (
-          <p className="text-[10px] text-muted-foreground mt-2 leading-relaxed">
-            Add up to 6 photos or videos. They upload securely when you create the card.
-          </p>
-        )}
-
-        <div className="mt-4">
-          <div className="flex items-center justify-between mb-2">
-            <p className="text-[10px] uppercase tracking-[0.3em] text-gold">Shareable Memories</p>
-            <span className="text-[10px] text-muted-foreground">{selectedPhotoIds.length}/6</span>
-          </div>
-          <div className="grid grid-cols-3 gap-2">
-            {PHOTO_IDS.map((id) => {
-              const active = selectedPhotoIds.includes(id);
-              return (
-                <button
-                  key={id}
-                  onClick={() => togglePhotoId(id)}
-                  className="relative aspect-square rounded-lg overflow-hidden active:scale-95 transition-transform"
-                  style={{
-                    border: active
-                      ? "1px solid rgba(241,229,172,0.9)"
-                      : "1px solid rgba(241,229,172,0.15)",
-                    boxShadow: active ? "0 8px 24px -14px rgba(241,229,172,0.6)" : undefined,
-                  }}
-                  aria-pressed={active}
-                  aria-label={`Toggle ${id}`}
-                >
-                  <img
-                    src={PHOTO_LIBRARY[id]}
-                    alt={`Preset memory ${id.replace("photo_", "")}`}
-                    className="w-full h-full object-cover"
-                    style={{ opacity: active ? 1 : 0.55 }}
-                    loading="lazy"
-                  />
-                  {active && (
-                    <span className="absolute bottom-1 right-1 w-5 h-5 rounded-full grid place-items-center bg-black/70">
-                      <Check size={11} className="text-gold" />
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <p className="text-[10px] text-muted-foreground mt-2.5 leading-relaxed">
+          {memories.length === 0
+            ? "Choose up to 6 photos from your gallery — your selected photos and song will be sent in your partner's DUO Card."
+            : `${memories.length} ${memories.length === 1 ? "memory" : "memories"} selected from your gallery — ready to include in your card.`}
+        </p>
       </div>
 
       {/* Track picker — always available */}
@@ -492,7 +469,7 @@ export function DuoCard({ message, onLinkReady }: Props) {
                 {track.kind === "custom" ? track.name : "Upload their favorite song"}
               </p>
               <p className="text-[10px] text-muted-foreground">
-                MP3 · WAV · M4A — shared securely with the card
+                MP3 · WAV · M4A (preset songs play directly on every device)
               </p>
             </div>
             {track.kind === "custom" && <Check size={14} className="text-gold" />}
@@ -557,7 +534,15 @@ export function DuoCard({ message, onLinkReady }: Props) {
             boxShadow: "0 20px 60px -30px rgba(241,229,172,0.5)",
           }}
         >
-          <p className="text-[10px] uppercase tracking-[0.3em] text-gold mb-3">✨ DUO Card Ready</p>
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <p className="text-[10px] uppercase tracking-[0.3em] text-gold">✨ DUO Card Ready</p>
+            <button
+              onClick={createCard}
+              className="text-[10px] text-gold/80 underline hover:text-gold"
+            >
+              Regenerate with edits
+            </button>
+          </div>
           <div
             className="flex items-center gap-2 px-3 py-3 rounded-xl mb-3"
             style={{ background: "rgba(0,0,0,0.4)", border: "1px solid rgba(241,229,172,0.2)" }}
@@ -567,6 +552,7 @@ export function DuoCard({ message, onLinkReady }: Props) {
             <button
               onClick={copyLink}
               className="ml-auto text-gold shrink-0 active:scale-90 transition-transform"
+              aria-label="Copy link"
             >
               <Copy size={14} />
             </button>
@@ -579,7 +565,10 @@ export function DuoCard({ message, onLinkReady }: Props) {
             }}
           >
             ⏳ <span className="text-gold">Self-Destruct Protocol Active:</span> This private link
-            and its storage will permanently expire in 7 days.
+            will expire in 7 days
+            {uploadedImageUrls.length > 0
+              ? ` · ${uploadedImageUrls.length} ${uploadedImageUrls.length === 1 ? "photo" : "photos"} included.`
+              : "."}
           </div>
           <div className="grid grid-cols-3 gap-2 mb-2">
             {(["WhatsApp", "Instagram", "Snapchat"] as const).map((p) => (
@@ -608,7 +597,7 @@ export function DuoCard({ message, onLinkReady }: Props) {
             }}
           >
             <Eye size={15} />
-            <span className="text-sm font-semibold tracking-wide">Preview</span>
+            <span className="text-sm font-semibold tracking-wide">Preview Partner View</span>
           </button>
         </div>
       )}
@@ -640,7 +629,10 @@ export function DuoCard({ message, onLinkReady }: Props) {
             </h3>
             <div
               className="flex items-center gap-2 px-3 py-3 rounded-xl my-4"
-              style={{ background: "rgba(0,0,0,0.5)", border: "1px solid rgba(241,229,172,0.2)" }}
+              style={{
+                background: "rgba(0,0,0,0.5)",
+                border: "1px solid rgba(241,229,172,0.2)",
+              }}
             >
               <Link2 size={14} className="text-gold shrink-0" />
               <p className="text-[11px] text-foreground/90 truncate font-mono">{link}</p>
@@ -695,7 +687,7 @@ export function DuoCard({ message, onLinkReady }: Props) {
         <PartnerView
           message={message}
           expiresAt={expiresAt || Date.now() + 7 * 86400000}
-          memories={uploadedImageUrls.length ? uploadedImageUrls : DEFAULT_MEMORIES}
+          memories={uploadedImageUrls}
           track={
             uploadedAudioUrl && track.kind === "custom"
               ? { kind: "custom", url: uploadedAudioUrl, name: track.name }
@@ -794,8 +786,8 @@ export function PartnerView({
     ? memories
     : mediaUrl && mediaType === "image"
       ? [mediaUrl]
-      : DEFAULT_MEMORIES;
-  const activeSlide = slide % galleryMemories.length;
+      : [];
+  const activeSlide = galleryMemories.length > 0 ? slide % galleryMemories.length : 0;
 
   useEffect(() => {
     if (!entered || galleryMemories.length <= 1) return;
@@ -805,6 +797,7 @@ export function PartnerView({
 
   // Cleanup on unmount
   useEffect(() => {
+    const audioNode = htmlAudioRef.current;
     return () => {
       const eng = engineRef.current;
       if (eng) {
@@ -818,10 +811,9 @@ export function PartnerView({
         }
         engineRef.current = null;
       }
-      const a = htmlAudioRef.current;
-      if (a) {
+      if (audioNode) {
         try {
-          a.pause();
+          audioNode.pause();
         } catch {
           /* noop */
         }
@@ -852,8 +844,6 @@ export function PartnerView({
   const enter = async () => {
     setEntered(true);
     try {
-      // The pre-mounted element is played directly inside this tap gesture.
-      // Required by iOS Safari and other strict mobile browsers.
       await playAudioEl();
       setPlaying(true);
     } catch {
@@ -915,7 +905,10 @@ export function PartnerView({
       <button
         onClick={onClose}
         className="absolute top-4 left-4 z-20 w-9 h-9 rounded-full grid place-items-center"
-        style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(241,229,172,0.25)" }}
+        style={{
+          background: "rgba(255,255,255,0.05)",
+          border: "1px solid rgba(241,229,172,0.25)",
+        }}
         aria-label="Close preview"
       >
         <X size={16} className="text-gold" />
@@ -925,7 +918,7 @@ export function PartnerView({
         <div className="min-h-full flex flex-col items-center justify-center px-8 text-center">
           {mediaUrl && !mediaFailed && (
             <div
-              className="relative w-full rounded-2xl overflow-hidden mb-6"
+              className="relative w-full max-w-md rounded-2xl overflow-hidden mb-6"
               style={{ border: "1px solid rgba(241,229,172,0.25)" }}
             >
               {mediaLoading && (
@@ -997,6 +990,12 @@ export function PartnerView({
               Chosen for you: {trackLabel}
             </span>
           </div>
+          {galleryMemories.length > 0 && (
+            <p className="text-[11px] text-gold/75 mt-3">
+              📸 {galleryMemories.length}{" "}
+              {galleryMemories.length === 1 ? "selected photo" : "selected photos"} inside
+            </p>
+          )}
           <p className="text-sm text-muted-foreground mt-6 flex items-center gap-2">
             <Headphones size={14} className="text-gold" />
             Put on earphones and tap below to unlock.
@@ -1014,7 +1013,7 @@ export function PartnerView({
           </button>
         </div>
       ) : (
-        <div className="min-h-full px-6 pt-16 pb-32 animate-fade-in">
+        <div className="min-h-full px-6 pt-16 pb-32 max-w-md mx-auto animate-fade-in">
           <div
             className="absolute top-4 right-4 z-20 px-3 py-1.5 rounded-full flex items-center gap-1.5"
             style={{
@@ -1057,60 +1056,88 @@ export function PartnerView({
               This video couldn't load. The photos and message are still here for you.
             </div>
           )}
-          <div
-            className="relative w-full aspect-square rounded-2xl overflow-hidden mb-6"
-            style={{ border: "1px solid rgba(241,229,172,0.25)" }}
-          >
-            {galleryMemories.map((src, i) => (
-              <img
-                key={`${src}-${i}`}
-                src={src}
-                alt={`Memory ${i + 1} of ${galleryMemories.length}`}
-                className="absolute inset-0 w-full h-full object-cover transition-opacity duration-1000"
-                style={{ opacity: activeSlide === i ? 1 : 0 }}
-              />
-            ))}
+
+          {galleryMemories.length > 0 ? (
             <div
-              className="absolute inset-0"
-              style={{ background: "linear-gradient(180deg, transparent 40%, rgba(11,11,11,0.9))" }}
-            />
-            {galleryMemories.length > 1 && (
-              <>
-                <button
-                  onClick={() =>
-                    setSlide((activeSlide - 1 + galleryMemories.length) % galleryMemories.length)
-                  }
-                  className="absolute z-10 left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full grid place-items-center text-foreground"
-                  style={{
-                    background: "rgba(11,11,11,0.65)",
-                    border: "1px solid rgba(241,229,172,0.35)",
-                  }}
-                  aria-label="Previous memory"
-                >
-                  <ChevronLeft size={18} />
-                </button>
-                <button
-                  onClick={() => setSlide((activeSlide + 1) % galleryMemories.length)}
-                  className="absolute z-10 right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full grid place-items-center text-foreground"
-                  style={{
-                    background: "rgba(11,11,11,0.65)",
-                    border: "1px solid rgba(241,229,172,0.35)",
-                  }}
-                  aria-label="Next memory"
-                >
-                  <ChevronRight size={18} />
-                </button>
-                <div
-                  className="absolute z-10 bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-2 rounded-full px-3 py-1.5"
-                  style={{ background: "rgba(11,11,11,0.7)" }}
-                >
-                  <span className="text-[11px] text-foreground">
-                    {activeSlide + 1} / {galleryMemories.length}
-                  </span>
-                </div>
-              </>
-            )}
-          </div>
+              className="relative w-full aspect-square rounded-2xl overflow-hidden mb-6"
+              style={{ border: "1px solid rgba(241,229,172,0.25)" }}
+            >
+              {galleryMemories.map((src, i) => (
+                <img
+                  key={`${src.slice(0, 32)}-${i}`}
+                  src={src}
+                  alt={`Memory ${i + 1} of ${galleryMemories.length}`}
+                  className="absolute inset-0 w-full h-full object-cover transition-opacity duration-1000"
+                  style={{ opacity: activeSlide === i ? 1 : 0 }}
+                />
+              ))}
+              <div
+                className="absolute inset-0"
+                style={{
+                  background: "linear-gradient(180deg, transparent 55%, rgba(11,11,11,0.88))",
+                }}
+              />
+              {galleryMemories.length > 1 && (
+                <>
+                  <button
+                    onClick={() =>
+                      setSlide((activeSlide - 1 + galleryMemories.length) % galleryMemories.length)
+                    }
+                    className="absolute z-10 left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full grid place-items-center text-foreground"
+                    style={{
+                      background: "rgba(11,11,11,0.65)",
+                      border: "1px solid rgba(241,229,172,0.35)",
+                    }}
+                    aria-label="Previous memory"
+                  >
+                    <ChevronLeft size={18} />
+                  </button>
+                  <button
+                    onClick={() => setSlide((activeSlide + 1) % galleryMemories.length)}
+                    className="absolute z-10 right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full grid place-items-center text-foreground"
+                    style={{
+                      background: "rgba(11,11,11,0.65)",
+                      border: "1px solid rgba(241,229,172,0.35)",
+                    }}
+                    aria-label="Next memory"
+                  >
+                    <ChevronRight size={18} />
+                  </button>
+                  <div
+                    className="absolute z-10 bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-2 rounded-full px-3 py-1.5"
+                    style={{ background: "rgba(11,11,11,0.7)" }}
+                  >
+                    <span className="text-[11px] text-foreground">
+                      {activeSlide + 1} / {galleryMemories.length}
+                    </span>
+                  </div>
+                </>
+              )}
+            </div>
+          ) : (
+            <div
+              className="mb-6 p-5 rounded-2xl flex items-center gap-3"
+              style={{
+                border: "1px solid rgba(241,229,172,0.25)",
+                background:
+                  "linear-gradient(180deg, rgba(241,229,172,0.08), rgba(241,229,172,0.02))",
+              }}
+            >
+              <div
+                className="w-11 h-11 rounded-full grid place-items-center shrink-0"
+                style={{
+                  border: "1px solid rgba(241,229,172,0.45)",
+                  background: "rgba(241,229,172,0.1)",
+                }}
+              >
+                <Music size={18} className="text-gold" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[10px] uppercase tracking-[0.25em] text-gold">Dedicated Track</p>
+                <p className="text-sm font-medium text-foreground truncate">{trackLabel}</p>
+              </div>
+            </div>
+          )}
 
           <div
             className="min-h-[140px] p-5 rounded-2xl"

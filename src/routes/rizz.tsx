@@ -116,15 +116,35 @@ function Rizz() {
         currentText,
         "rewrite",
       );
+      if (platform === "WhatsApp") {
+        const waUrl = urlBuilder(payload);
+        if (waUrl.length <= 7600) {
+          toast.success(
+            duoLink
+              ? "DUO Card link copied! Opening WhatsApp..."
+              : "Script copied! Opening WhatsApp...",
+          );
+          window.open(waUrl, "_blank", "noopener,noreferrer");
+        } else {
+          toast.success("Card link copied! Paste it directly in WhatsApp chat.");
+          window.open("https://api.whatsapp.com/send", "_blank", "noopener,noreferrer");
+        }
+        return;
+      }
       toast.success(
         duoLink
           ? `DUO Card link copied! Opening ${platform}...`
           : `Script copied! Opening ${platform}...`,
       );
+      window.open(urlBuilder(payload), "_blank", "noopener,noreferrer");
     } catch {
       toast.error("Copy failed");
+      const targetUrl =
+        platform === "WhatsApp" && urlBuilder(payload).length > 7600
+          ? "https://api.whatsapp.com/send"
+          : urlBuilder(payload);
+      window.open(targetUrl, "_blank", "noopener,noreferrer");
     }
-    window.open(urlBuilder(payload), "_blank", "noopener,noreferrer");
   };
 
   return (
