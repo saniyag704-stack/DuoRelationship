@@ -26,6 +26,7 @@ export type Database = {
           media_url: string | null
           message: string
           preset_key: string
+          upload_token_hash: string | null
         }
         Insert: {
           audio_name?: string | null
@@ -38,6 +39,7 @@ export type Database = {
           media_url?: string | null
           message: string
           preset_key?: string
+          upload_token_hash?: string | null
         }
         Update: {
           audio_name?: string | null
@@ -50,6 +52,7 @@ export type Database = {
           media_url?: string | null
           message?: string
           preset_key?: string
+          upload_token_hash?: string | null
         }
         Relationships: []
       }

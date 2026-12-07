@@ -30,7 +30,23 @@ type StyleKey = "cute" | "mature" | "dramatic";
 type IntensityKey = "mild" | "deep";
 
 export const Route = createFileRoute("/rizz")({
-  head: () => ({ meta: [{ title: "Apology Rizz — DUO" }] }),
+  head: () => ({
+    meta: [
+      { title: "Apology Rizz — DUO" },
+      {
+        name: "description",
+        content:
+          "Find the right tone, write a thoughtful apology, and create a private DUO peace offering.",
+      },
+      { property: "og:title", content: "Apology Rizz — DUO" },
+      {
+        property: "og:description",
+        content: "Choose your tone, craft an apology, and share a private peace offering.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
   validateSearch: (
     search: Record<string, unknown>,
   ): { style?: StyleKey; intensity?: IntensityKey } => ({
@@ -115,20 +131,22 @@ function Rizz() {
     <AppShell>
       <div className="mt-2">
         <p className="text-xs uppercase tracking-[0.3em] text-muted-foreground">Screen 04</p>
-        <h1 className="mt-1 text-2xl font-display font-light tracking-wide">APOLOGY RIZZ</h1>
+        <h1 className="mt-1 text-xl leading-tight font-display font-light tracking-wide sm:text-2xl">
+          APOLOGY RIZZ
+        </h1>
         <p className="text-sm text-muted-foreground mt-1">
           The right words. The right tone. Zero cringe.
         </p>
       </div>
 
-      <div className="mt-6 flex gap-2 p-1 rounded-full card-surface">
+      <div className="mt-6 grid grid-cols-3 gap-1 p-1 rounded-full card-surface">
         {styleTabs.map((t) => {
           const isActive = t.key === style;
           return (
             <button
               key={t.key}
               onClick={() => setStyle(t.key)}
-              className="flex-1 py-2.5 rounded-full text-xs font-medium transition-all"
+              className="min-w-0 py-2.5 px-1 rounded-full text-[11px] sm:text-xs font-medium transition-all"
               style={{
                 backgroundColor: isActive ? "#F1E5AC" : "transparent",
                 color: isActive ? "#0B0B0B" : "#A0A0A0",
@@ -146,7 +164,7 @@ function Rizz() {
           Fight Intensity
         </p>
         <div
-          className="flex gap-1 p-1 rounded-2xl"
+          className="grid grid-cols-2 gap-1 p-1 rounded-2xl"
           style={{
             border: "1px solid rgba(241,229,172,0.2)",
             background: "rgba(255,255,255,0.02)",
@@ -158,7 +176,7 @@ function Rizz() {
               <button
                 key={it.key}
                 onClick={() => setIntensity(it.key)}
-                className="flex-1 py-3 px-2 rounded-xl text-left transition-all"
+                className="min-w-0 py-3 px-2 rounded-xl text-left transition-all"
                 style={{
                   background: isActive
                     ? "linear-gradient(180deg, rgba(241,229,172,0.15), rgba(241,229,172,0.04))"

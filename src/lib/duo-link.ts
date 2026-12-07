@@ -9,6 +9,7 @@ import {
   type SongId,
 } from "./duo-assets";
 import { supabase } from "@/integrations/supabase/client";
+import { getShareOrigin } from "./share-origin";
 
 export type DuoMediaType = "image" | "video";
 
@@ -40,22 +41,23 @@ const BASE_PREFIX = (import.meta.env.BASE_URL ?? "/").replace(/\/+$/, "");
 
 export function buildStoredCardUrl(origin: string, cardId: string): string {
   const params = new URLSearchParams({ id: cardId });
-  return `${origin}${BASE_PREFIX}/view-card?${params.toString()}`;
+  return `${getShareOrigin(origin)}${BASE_PREFIX}/view-card?${params.toString()}`;
 }
 
 export async function fetchStoredCard(cardId: string): Promise<DuoCardPayload> {
   const { data, error } = await supabase
     .from("duo_cards")
-    .select("message, expires_at, image_urls, preset_key, media_url, media_type, audio_url, audio_name")
+    .select(
+      "message, expires_at, image_urls, preset_key, media_url, media_type, audio_url, audio_name",
+    )
     .eq("id", cardId)
     .gt("expires_at", new Date().toISOString())
     .single();
 
   if (error || !data) throw new Error("This DUO Card is unavailable or has expired");
   const song = resolveSong(data.preset_key);
-  const mediaType = data.media_type === "image" || data.media_type === "video"
-    ? data.media_type
-    : null;
+  const mediaType =
+    data.media_type === "image" || data.media_type === "video" ? data.media_type : null;
 
   return {
     message: data.message,
@@ -82,13 +84,10 @@ export function buildCardUrl(opts: {
   const params = new URLSearchParams();
   params.set("view", "card");
   params.set("song", opts.songId);
-  params.set(
-    "photos",
-    (opts.photoIds.length ? opts.photoIds : DEFAULT_PHOTO_IDS).join(","),
-  );
+  params.set("photos", (opts.photoIds.length ? opts.photoIds : DEFAULT_PHOTO_IDS).join(","));
   params.set("msg", opts.message);
   params.set("exp", String(opts.expiresAt));
-  return `${opts.origin}${BASE_PREFIX}/?${params.toString()}`;
+  return `${getShareOrigin(opts.origin)}${BASE_PREFIX}/?${params.toString()}`;
 }
 
 /** Never throws — always returns a renderable card, URL params take priority. */

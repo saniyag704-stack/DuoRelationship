@@ -33,7 +33,9 @@ function ViewCardPage() {
       return;
     }
     setFailed(false);
-    fetchStoredCard(id).then(setCard).catch(() => setFailed(true));
+    fetchStoredCard(id)
+      .then(setCard)
+      .catch(() => setFailed(true));
   }, [id]);
 
   if (failed) {
@@ -41,18 +43,36 @@ function ViewCardPage() {
       <main className="min-h-screen bg-background grid place-items-center px-6 text-center">
         <div>
           <p className="text-gold text-xs uppercase tracking-[0.25em]">Private DUO Card</p>
-          <h1 className="mt-3 text-xl font-display font-light">This card is unavailable or has expired.</h1>
-          <button onClick={() => navigate({ to: "/" })} className="mt-6 rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground">Return to DUO</button>
+          <h1 className="mt-3 text-xl font-display font-light">
+            This card is unavailable or has expired.
+          </h1>
+          <button
+            onClick={() => navigate({ to: "/" })}
+            className="mt-6 rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground"
+          >
+            Return to DUO
+          </button>
         </div>
       </main>
     );
   }
 
-  if (!card) return <div className="min-h-screen bg-background grid place-items-center"><div className="h-10 w-10 rounded-full border-2 border-gold/20 border-t-gold animate-spin" /></div>;
+  if (!card)
+    return (
+      <div className="min-h-screen bg-background grid place-items-center">
+        <div className="h-10 w-10 rounded-full border-2 border-gold/20 border-t-gold animate-spin" />
+      </div>
+    );
 
   const track: Track = card.audioUrl
     ? { kind: "custom", url: card.audioUrl, name: card.trackName || "Your song" }
-    : { kind: "preset", key: card.song.id, name: card.song.name, url: card.song.url, freqs: card.song.freqs };
+    : {
+        kind: "preset",
+        key: card.song.id,
+        name: card.song.name,
+        url: card.song.url,
+        freqs: card.song.freqs,
+      };
 
   return (
     <PartnerView

@@ -57,13 +57,7 @@ export function resolveSong(id: string | null | undefined): SongAsset {
   return SONG_LIBRARY.lofi;
 }
 
-export type PhotoId =
-  | "photo_1"
-  | "photo_2"
-  | "photo_3"
-  | "photo_4"
-  | "photo_5"
-  | "photo_6";
+export type PhotoId = "photo_1" | "photo_2" | "photo_3" | "photo_4" | "photo_5" | "photo_6";
 
 export const PHOTO_LIBRARY: Record<PhotoId, string> = {
   photo_1:
@@ -90,6 +84,19 @@ export const PHOTO_IDS: PhotoId[] = [
 ];
 
 export const DEFAULT_PHOTO_IDS: PhotoId[] = ["photo_1", "photo_2", "photo_3"];
+
+export type DuoGalleryMedia = { url: string; type: "image" | "video" };
+
+/** Keep every uploaded image in the photo carousel; videos are shown separately. */
+export function splitDuoGalleryMedia(items: DuoGalleryMedia[]): {
+  imageUrls: string[];
+  video: DuoGalleryMedia | null;
+} {
+  return {
+    imageUrls: items.filter((item) => item.type === "image").map((item) => item.url),
+    video: items.find((item) => item.type === "video") ?? null,
+  };
+}
 
 export function resolvePhotos(ids: string[] | null | undefined): string[] {
   const valid = (ids ?? []).filter((id): id is PhotoId => id in PHOTO_LIBRARY);
