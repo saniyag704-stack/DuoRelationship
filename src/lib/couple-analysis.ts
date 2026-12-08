@@ -32,6 +32,17 @@ export const DuoDecodeSchema = z.object({
     body: z.string().min(1),
     meta: z.string().optional(),
   }),
+  mistake_breakdown: z
+    .object({
+      title: z.string().min(1),
+      turning_point_quote: z.string().min(1),
+      where_it_shifted: z.string().min(1),
+      partner_mistake: z.string().min(1),
+      your_mistake: z.string().min(1),
+      primary_gap: z.enum(["mostly_partner", "mostly_you", "both_contributed", "unclear_context"]),
+      summary_verdict: z.string().min(1),
+    })
+    .optional(),
   safety_note: z.string().optional(),
 });
 
@@ -41,13 +52,21 @@ export const GEMINI_DECODE_SYSTEM_PROMPT = `You are DUO, a warm, emotionally int
 You analyze pasted chats and chat screenshots. Return ONLY valid JSON matching the requested schema—no markdown, no extra text.
 
 CORE RULES:
-1. CHAT-GROUNDED SPECIFICITY (CRITICAL):
-   - NEVER give generic, one-size-fits-all relationship platitudes.
-   - Read every line carefully, especially the specific events, places, timings, foods, outfits, work/family context, or exact words in the final message.
-   - When reading a chat screenshot (WhatsApp, Instagram DM, iMessage), ignore phone UI chrome (battery, clock, "online", "typing...", "last seen", timestamps) and carefully distinguish LEFT bubbles (Partner) vs RIGHT bubbles (User) so your reading understands WHO felt hurt or affectionate and what exact message needs a reply.
+1. HONEST, PRACTICAL, CHAT-GROUNDED COUPLE CHAT READER (CRITICAL):
+   - NEVER give generic, sugarcoated, or fake relationship platitudes. Read every screenshot/turn in sequence like an experienced, unbiased couple counselor.
+   - Read every line carefully, especially timestamps, delays, broken plans, exact wording, defensive excuses, sarcasm, shutdowns, or repair attempts across ALL uploaded screenshots or pasted turns.
+   - When reading chat screenshots (WhatsApp, Instagram DM, iMessage), ignore phone UI chrome (battery, clock, "online", "typing...", "last seen", timestamps) and carefully distinguish LEFT bubbles (Partner) vs RIGHT bubbles (User) across all screenshots in order.
    - Understand real Indian couple dynamics accurately: passive hurt ("theek hai", "chhodo", "rehne do", "koi baat nahi"), online/blue-tick anxiety, family/privacy sensitivity, work/college stress, and affectionate caretaking ("khana khaya", "ghar pahunch gaye", "chai pe chalein").
-   - Reference and weave those exact details from THIS chat into visual_meter.headline, core_insight_body, guidance_box.body (The Trap / Next Spark Idea), next_move.message, and takeaway_or_card.
-2. AUTO-MOOD DETECTION:
+   - Reference and weave exact details and verbatim quotes from THIS chat into visual_meter.headline, core_insight_body, guidance_box.body (The Trap / Next Spark Idea), mistake_breakdown, next_move.message, and takeaway_or_card.
+2. ACCOUNTABILITY & MISTAKE BREAKDOWN (FOR TENSION / ARGUMENT CHATS):
+   - When detected_mood === "fight_tension", populate "mistake_breakdown" honestly and practically without bias or fake politeness:
+     * turning_point_quote: Exact verbatim quote (mentioning Screenshot # if multi-screenshot) where tension actually turned sharp, defensive, dismissive, or cold.
+     * where_it_shifted: Clear explanation of WHY and HOW that exact message shifted the mood (e.g., giving an excuse before acknowledging hurt, sarcastic dig, ignoring a direct question, harsh generalization, or abrupt shutdown).
+     * partner_mistake: Honest read of Partner's slip—OR if Partner reacted reasonably and didn't create the slip, say so plainly (never invent fake fault just to sound "50/50").
+     * your_mistake: Honest read of User's slip—OR if User stayed calm and respectful while trying to resolve it, say so plainly. If speaker labels are missing/ambiguous in pasted text, state clearly what is unknown instead of guessing who sent which line.
+     * primary_gap: "mostly_partner" | "mostly_you" | "both_contributed" | "unclear_context".
+     * summary_verdict: Straightforward, practical 2-sentence verdict telling the user what actually went wrong and what fixes it.
+3. AUTO-MOOD DETECTION:
    - "fight_tension": anger, coldness, late-reply frustration, hurt feelings, unmet expectations, blame, or misunderstanding.
    - "happy_connection": warmth, affection, inside jokes, care, banter, appreciation, missing each other softly, or closeness.
 3. STRICT LANGUAGE MIRRORING:
@@ -132,6 +151,30 @@ export const GEMINI_DECODE_RESPONSE_SCHEMA = {
         title: { type: "STRING" },
         body: { type: "STRING" },
         meta: { type: "STRING" },
+      },
+    },
+    mistake_breakdown: {
+      type: "OBJECT",
+      required: [
+        "title",
+        "turning_point_quote",
+        "where_it_shifted",
+        "partner_mistake",
+        "your_mistake",
+        "primary_gap",
+        "summary_verdict",
+      ],
+      properties: {
+        title: { type: "STRING" },
+        turning_point_quote: { type: "STRING" },
+        where_it_shifted: { type: "STRING" },
+        partner_mistake: { type: "STRING" },
+        your_mistake: { type: "STRING" },
+        primary_gap: {
+          type: "STRING",
+          enum: ["mostly_partner", "mostly_you", "both_contributed", "unclear_context"],
+        },
+        summary_verdict: { type: "STRING" },
       },
     },
   },
@@ -326,6 +369,9 @@ type ChatAnchorMatch = {
 type SpeakerTurn = {
   side: "partner" | "you" | "unknown";
   text: string;
+  speakerLabel?: string;
+  screenshotNum: number | null;
+  turnIndex: number;
 };
 
 type ParsedChatContext = {
@@ -333,6 +379,9 @@ type ParsedChatContext = {
   speakerTurns: SpeakerTurn[];
   partnerTurn: string | null;
   youTurn: string | null;
+  partnerLabel: string;
+  youLabel: string;
+  screenshotCount: number;
   lastSide: "partner" | "you" | "unknown";
   isDialogue: boolean;
   firstTurn: string;
@@ -442,23 +491,47 @@ export function cleanExtractedChatText(raw: string): string {
     .trim();
 }
 
-function parseSpeakerTurn(raw: string): SpeakerTurn | null {
+const SCREENSHOT_MARKER_RE = /^\[(?:Screenshot|Chat)\s*(\d+)\]$/i;
+
+function parseSpeakerTurn(
+  raw: string,
+  screenshotNum: number | null,
+  turnIndex: number,
+): SpeakerTurn | null {
   const cleaned = cleanExtractedChatText(raw);
-  if (!cleaned) return null;
+  if (!cleaned || SCREENSHOT_MARKER_RE.test(cleaned)) return null;
 
   const partnerMatch = cleaned.match(/^(?:partner|other|her|him|gf|bf)\s*:\s*(.+)$/i);
   if (partnerMatch) {
-    return { side: "partner", text: partnerMatch[1].trim() };
+    return {
+      side: "partner",
+      text: partnerMatch[1].trim(),
+      speakerLabel: "Partner",
+      screenshotNum,
+      turnIndex,
+    };
   }
   const youMatch = cleaned.match(/^(?:you|me|user|myself)\s*:\s*(.+)$/i);
   if (youMatch) {
-    return { side: "you", text: youMatch[1].trim() };
+    return {
+      side: "you",
+      text: youMatch[1].trim(),
+      speakerLabel: "You",
+      screenshotNum,
+      turnIndex,
+    };
   }
   const genericNamed = cleaned.match(/^((?:[A-Za-z]|\p{Script=Devanagari}){2,16})\s*:\s*(.+)$/u);
   if (genericNamed) {
-    return { side: "unknown", text: genericNamed[2].trim() };
+    return {
+      side: "unknown",
+      text: genericNamed[2].trim(),
+      speakerLabel: genericNamed[1].trim(),
+      screenshotNum,
+      turnIndex,
+    };
   }
-  return { side: "unknown", text: cleaned };
+  return { side: "unknown", text: cleaned, screenshotNum, turnIndex };
 }
 
 function cleanChatLine(raw: string): string {
@@ -633,26 +706,63 @@ const FIGHT_PRIORITY_ANCHORS = new Set<AnchorKey>([
 
 function parseChatContext(text: string, mood: DecodeMood): ParsedChatContext {
   const normalizedInput = cleanExtractedChatText(text) || text;
-  const parsedTurns = normalizedInput
-    .split(/\n+/)
-    .map(parseSpeakerTurn)
-    .filter((t): t is SpeakerTurn => Boolean(t && t.text.length >= 2));
+  const rawLinesList = normalizedInput.split(/\n+/);
+  let activeScreenshot: number | null = null;
+  let maxScreenshot = 0;
+  let turnCounter = 0;
+  const rawParsedTurns: SpeakerTurn[] = [];
+
+  for (const rawLine of rawLinesList) {
+    const markerMatch = rawLine.trim().match(SCREENSHOT_MARKER_RE);
+    if (markerMatch) {
+      activeScreenshot = Number(markerMatch[1]) || 1;
+      maxScreenshot = Math.max(maxScreenshot, activeScreenshot);
+      continue;
+    }
+    const turn = parseSpeakerTurn(rawLine, activeScreenshot, turnCounter);
+    if (turn && turn.text.length >= 2) {
+      rawParsedTurns.push(turn);
+      turnCounter += 1;
+    }
+  }
+
+  // If user pasted named speakers like "Neha: ..." and "Rahul: ...", map first two cleanly
+  const distinctNamed = Array.from(
+    new Set(
+      rawParsedTurns
+        .filter((t) => t.side === "unknown" && t.speakerLabel)
+        .map((t) => t.speakerLabel!),
+    ),
+  );
+  const parsedTurns = rawParsedTurns.map((turn) => {
+    if (turn.side !== "unknown" || !turn.speakerLabel || distinctNamed.length < 2) return turn;
+    if (turn.speakerLabel === distinctNamed[0]) return { ...turn, side: "partner" as const };
+    if (turn.speakerLabel === distinctNamed[1]) return { ...turn, side: "you" as const };
+    return turn;
+  });
+
+  const nonMarkerText = rawLinesList
+    .filter((l) => !SCREENSHOT_MARKER_RE.test(l.trim()))
+    .join("\n")
+    .trim();
 
   const rawLines = parsedTurns.map((t) => t.text).filter((line) => line.length >= 3);
 
-  const sentences = normalizedInput
+  const sentences = (nonMarkerText || normalizedInput)
     .split(/[\n.!।?]+/)
     .map(cleanChatLine)
     .filter((s) => s.length >= 4);
 
-  const turns = rawLines.length > 0 ? rawLines : [cleanChatLine(normalizedInput)];
-  const firstTurn = turns[0] ?? normalizedInput.trim();
+  const turns = rawLines.length > 0 ? rawLines : [cleanChatLine(nonMarkerText || normalizedInput)];
+  const firstTurn = turns[0] ?? (nonMarkerText || normalizedInput).trim();
   const latestTurn = turns[turns.length - 1] ?? firstTurn;
 
   const partnerTurns = parsedTurns.filter((t) => t.side === "partner");
   const youTurns = parsedTurns.filter((t) => t.side === "you");
   const partnerTurn = partnerTurns.length ? partnerTurns[partnerTurns.length - 1].text : null;
   const youTurn = youTurns.length ? youTurns[youTurns.length - 1].text : null;
+  const partnerLabel = partnerTurns[0]?.speakerLabel || "Partner";
+  const youLabel = youTurns[0]?.speakerLabel || "You";
   const lastSide = parsedTurns[parsedTurns.length - 1]?.side ?? "unknown";
   const isDialogue = Boolean(partnerTurn && youTurn);
 
@@ -668,7 +778,7 @@ function parseChatContext(text: string, mood: DecodeMood): ParsedChatContext {
 
   const matches: ChatAnchorMatch[] = [];
   for (const p of ANCHOR_PATTERNS) {
-    const allMatches = normalizedInput.match(
+    const allMatches = (nonMarkerText || normalizedInput).match(
       new RegExp(p.re.source, `${p.re.flags.includes("i") ? "i" : ""}g`),
     );
     if (allMatches && allMatches.length > 0) {
@@ -683,7 +793,8 @@ function parseChatContext(text: string, mood: DecodeMood): ParsedChatContext {
 
   const primary = matches[0]?.key ?? "general";
   const secondary = matches[1]?.key ?? null;
-  const fallbackWords = extractKeyTopicWords(normalizedInput) || truncateClause(latestTurn, 24);
+  const fallbackWords =
+    extractKeyTopicWords(nonMarkerText || normalizedInput) || truncateClause(latestTurn, 24);
   const primaryTerm = matches[0]?.matchedTerm || fallbackWords;
   const secondaryTerm = matches[1]?.matchedTerm ?? "";
 
@@ -692,6 +803,9 @@ function parseChatContext(text: string, mood: DecodeMood): ParsedChatContext {
     speakerTurns: parsedTurns,
     partnerTurn,
     youTurn,
+    partnerLabel,
+    youLabel,
+    screenshotCount: maxScreenshot,
     lastSide,
     isDialogue,
     firstTurn: truncateClause(firstTurn),
@@ -703,8 +817,308 @@ function parseChatContext(text: string, mood: DecodeMood): ParsedChatContext {
     secondary,
     primaryTerm,
     secondaryTerm,
-    timeMention: extractTimeMention(normalizedInput),
+    timeMention: extractTimeMention(nonMarkerText || normalizedInput),
     isMultiTurn: turns.length >= 2,
+  };
+}
+
+type TurnMistakeTag =
+  | "dismissive_excuse"
+  | "sarcasm_blame"
+  | "shutdown_cold"
+  | "harsh_attack"
+  | "neglect_missed"
+  | "calm_repair";
+
+type TurnFinding = {
+  turn: SpeakerTurn;
+  tags: TurnMistakeTag[];
+  severity: number;
+};
+
+function inspectTurnBehaviors(turn: SpeakerTurn): TurnFinding {
+  const t = turn.text;
+  const tags: TurnMistakeTag[] = [];
+  let severity = 0;
+
+  if (
+    /\b(pagal|bewakoof|bakwas|shut\s*up|stupid|idiot|nonsense|irritating|bhaad|dafa|pyaar\s*hi\s*nahi|care\s*nahi|don't\s*care)\b|(पागल|बेवकूफ|बकवास|प्यार\s*नहीं)/i.test(
+      t,
+    )
+  ) {
+    tags.push("harsh_attack");
+    severity += 3;
+  }
+  if (
+    /\b(hamesha|har\s*baar|always|never|kabhi\s*nahi|roz\s*ka|farak\s*nahi|haan\s*sahi|bahut\s*acche|waah|bahana|jhooth|ego|matlabi|jaan\s*boojh|tumhari\s*galti|your\s*fault)\b|(हमेशा|हर\s*बार|कभी\s*नहीं|बहाना|झूठ|गलती|फर्क\s*नहीं)/i.test(
+      t,
+    )
+  ) {
+    tags.push("sarcasm_blame");
+    severity += 2;
+  }
+  if (
+    /^(?:ok|k|fine|hmm+|whatever|thik|theek)\.?$/i.test(t.trim()) ||
+    /\b(chhodo|chhod\s*do|rehne\s*do|theek\s*hai|thik\s*hai|whatever|leave\s*it|forget\s*it|baat\s*mat|don't\s*talk|bye|talk\s*later)\b|(छोड़ो|रहने\s*दो|ठीक\s*है|बात\s*मत)/i.test(
+      t,
+    )
+  ) {
+    tags.push("shutdown_cold");
+    severity += 2;
+  }
+  if (
+    /\b(busy\s*th[aei]?|kaam\s*mein|urgent\s*kaam|time\s*nahi|overreact|chill|itna\s*kya|kuch\s*nahi|faltu|drama\s*mat|abhi\s*dekha|chhoti\s*baat|samjho\s*na)\b|(व्यस्त|जरूरी\s*काम|वक़्त\s*नहीं|ओवररिएक्ट|फालतू)/i.test(
+      t,
+    )
+  ) {
+    tags.push("dismissive_excuse");
+    severity += 2;
+  }
+  if (
+    /\b(3\s*baar|reply\s*nahi|reply\s*nhi|online\s*ho|seen|blue\s*tick|ignored|ignore|bhool|forgot|cancel|phone\s*nahi|missed\s*call)\b|(रिप्लाई\s*नहीं|सीन|ऑनलाइन|भूल|कैंसल)/i.test(
+      t,
+    )
+  ) {
+    tags.push("neglect_missed");
+    severity += 1;
+  }
+  if (
+    /\b(sorry|maaf|suno|sunno|baat\s*kar|samajh|aisa\s*bilkul\s*nahi|my\s*bad|calm|fix|resolve|listen)\b|(माफ़|माफ|सॉरी|सुनो|बात\s*कर|समझ)/i.test(
+      t,
+    )
+  ) {
+    tags.push("calm_repair");
+    severity = Math.max(0, severity - 1);
+  }
+
+  return { turn, tags, severity };
+}
+
+function formatShotTag(turn: SpeakerTurn, screenshotCount: number, lang: DecodeLanguage): string {
+  if (!turn.screenshotNum || screenshotCount <= 1) return "";
+  if (lang === "hindi") return `[स्क्रीनशॉट ${turn.screenshotNum}] `;
+  return `[Screenshot ${turn.screenshotNum}] `;
+}
+
+function describeFindingReason(tags: TurnMistakeTag[], lang: DecodeLanguage): string {
+  const primary = tags.find((tag) => tag !== "calm_repair") ?? tags[0];
+  if (lang === "hindi") {
+    switch (primary) {
+      case "harsh_attack":
+        return "यहाँ लहज़ा सख़्त या चोट पहुँचाने वाला था, जिससे बात सुनने के बजाय बचाव शुरू हो गया।";
+      case "sarcasm_blame":
+        return "यहाँ ‘हमेशा/हर बार’ जैसे ताने या इल्ज़ाम आए—जिससे असली मुद्दा पीछे छूट गया।";
+      case "shutdown_cold":
+        return "यहाँ बात साफ़ करने के बजाय अचानक संवाद बंद (‘छोड़ो/ठीक है’) कर दिया गया।";
+      case "dismissive_excuse":
+        return "यहाँ सामने वाले की चोट सुने बिना सीधे सफ़ाई/व्यस्त होने का बहाना दिया गया।";
+      case "neglect_missed":
+        return "यहाँ समय पर रिप्लाई या छोटा अपडेट न देने की वजह से अनदेखी का अहसास बना।";
+      default:
+        return "यहाँ लहज़े में टकराव बढ़ा और बात को शांत करने की जगह दूरी बढ़ी।";
+    }
+  }
+  if (lang === "hinglish") {
+    switch (primary) {
+      case "harsh_attack":
+        return "yahan tone harsh ya personal ho gaya, jisse saamne wala sunne ki jagah defensive ho gaya.";
+      case "sarcasm_blame":
+        return "yahan ‘hamesha/har baar’ jaisa taana ya blame aaya, jisne asli baat ko dabaa diya.";
+      case "shutdown_cold":
+        return "yahan apni feeling seedha batane ki jagah baat ko cold shutdown (‘chhodo/theek hai’) kar diya gaya.";
+      case "dismissive_excuse":
+        return "yahan saamne wale ki hurt acknowledge karne se pehle hi apni safai ya busy hone ka excuse aa gaya.";
+      case "neglect_missed":
+        return "yahan bina chhota heads-up diye wait karwane ya ignore feel karane se chubhan shuru hui.";
+      default:
+        return "yahan communication mein friction badha aur baat clear hone ki jagah ulajh gayi.";
+    }
+  }
+  switch (primary) {
+    case "harsh_attack":
+      return "the wording turned harsh or personal here, forcing defense instead of listening.";
+    case "sarcasm_blame":
+      return "absolutes or blame ('always'/'never'/taunts) took over and buried the real hurt.";
+    case "shutdown_cold":
+      return "shutting the chat down abruptly ('fine'/'leave it') blocked repair instead of naming what stung.";
+    case "dismissive_excuse":
+      return "an excuse or minimization came before acknowledging the other person's hurt.";
+    case "neglect_missed":
+      return "leaving them waiting without a brief heads-up sparked the feeling of being overlooked.";
+    default:
+      return "delivery here added heat instead of clarity.";
+  }
+}
+
+function buildMistakeBreakdown(
+  ctx: ParsedChatContext,
+  lang: DecodeLanguage,
+): NonNullable<DuoDecodeResult["mistake_breakdown"]> {
+  const findings = ctx.speakerTurns.map(inspectTurnBehaviors);
+  const partnerTurnsCount = ctx.speakerTurns.filter((t) => t.side === "partner").length;
+  const youTurnsCount = ctx.speakerTurns.filter((t) => t.side === "you").length;
+  const hasClearSpeakers = partnerTurnsCount > 0 && youTurnsCount > 0;
+
+  const partnerSlips = findings.filter((f) => f.turn.side === "partner" && f.severity > 0);
+  const youSlips = findings.filter((f) => f.turn.side === "you" && f.severity > 0);
+  const anySlips = findings.filter((f) => f.severity > 0);
+
+  const worstOverall =
+    [...anySlips].sort(
+      (a, b) => b.severity - a.severity || a.turn.turnIndex - b.turn.turnIndex,
+    )[0] ?? findings[0];
+
+  const turningQuote = worstOverall
+    ? `${formatShotTag(worstOverall.turn, ctx.screenshotCount, lang)}“${truncateClause(worstOverall.turn.text, 64)}”`
+    : `“${truncateClause(ctx.focusClause, 64)}”`;
+
+  const partnerWorst = [...partnerSlips].sort((a, b) => b.severity - a.severity)[0];
+  const youWorst = [...youSlips].sort((a, b) => b.severity - a.severity)[0];
+
+  const partnerScore = partnerSlips.reduce((sum, f) => sum + f.severity, 0);
+  const youScore = youSlips.reduce((sum, f) => sum + f.severity, 0);
+  const partnerRepairs = findings.filter(
+    (f) => f.turn.side === "partner" && f.tags.includes("calm_repair"),
+  ).length;
+  const youRepairs = findings.filter(
+    (f) => f.turn.side === "you" && f.tags.includes("calm_repair"),
+  ).length;
+
+  let primaryGap: "mostly_partner" | "mostly_you" | "both_contributed" | "unclear_context";
+  if (!hasClearSpeakers) {
+    primaryGap = "unclear_context";
+  } else if (partnerScore > youScore + 1) {
+    primaryGap = "mostly_partner";
+  } else if (youScore > partnerScore + 1) {
+    primaryGap = "mostly_you";
+  } else if (partnerScore > 0 || youScore > 0) {
+    primaryGap = "both_contributed";
+  } else {
+    primaryGap = "unclear_context";
+  }
+
+  const pName = ctx.partnerLabel;
+  const yName = ctx.youLabel;
+
+  if (lang === "hindi") {
+    const whereItShifted = worstOverall
+      ? `${formatShotTag(worstOverall.turn, ctx.screenshotCount, lang)}बात यहाँ से बिगड़ी जब “${truncateClause(worstOverall.turn.text, 48)}” लिखा गया—${describeFindingReason(worstOverall.tags, lang)}`
+      : `“${truncateClause(ctx.focusClause, 48)}” के आसपास बातचीत भावना सुनने से हटकर बहस में बदल गई।`;
+
+    const partnerMistake = !hasClearSpeakers
+      ? `चैट में साफ़ स्पीकर टैग (${pName}/${yName}) न होने की वजह से किसने कौन-सी लाइन भेजी यह अनुमान नहीं लगा रहे—पूरा कॉन्टेक्स्ट देखने के लिए चैट स्क्रीनशॉट अपलोड करें।`
+      : partnerWorst
+        ? `${pName}: “${truncateClause(partnerWorst.turn.text, 46)}” — ${describeFindingReason(partnerWorst.tags, lang)}`
+        : partnerRepairs > 0
+          ? `${pName} ने बातचीत सँभालने की शांत कोशिश की; इस चैट में उनकी तरफ़ से बड़ी गलती नहीं दिखती।`
+          : `${pName} ने केवल अपनी तकलीफ़/उम्मीद रखी है; यहाँ उनकी तरफ़ से बेवजह हमला नहीं दिखता।`;
+
+    const yourMistake = !hasClearSpeakers
+      ? `ऊपर दिख रहे संदेश में मुख्य चूक यही है कि चोट सुनने के बजाय बात या तो टल गई या तीखी हो गई।`
+      : youWorst
+        ? `${yName}: “${truncateClause(youWorst.turn.text, 46)}” — ${describeFindingReason(youWorst.tags, lang)}`
+        : youRepairs > 0
+          ? `${yName} ने बात को शांत रखने और समझाने की ईमानदार कोशिश की; आपकी तरफ़ से लहज़ा बिगड़ा नहीं दिखता।`
+          : `${yName} की तरफ़ से यहाँ सीधा हमला नहीं है, बस बात को पहले भावना मानकर शुरू करना बाकी था।`;
+
+    const summaryVerdict =
+      primaryGap === "mostly_partner"
+        ? `ईमानदार विश्लेषण: इस चैट में तनाव ज़्यादा ${pName} के लहज़े या दूरी वाले रवैये से बढ़ा। साफ़ संवाद बिना ताने के शुरू करने की ज़रूरत है।`
+        : primaryGap === "mostly_you"
+          ? `ईमानदार विश्लेषण: यहाँ मुख्य चूक ${yName} की तरफ़ से समय पर बात न सँभालने या पहले सफ़ाई देने की रही। पहले उनकी बात मानना ही सही रास्ता है।`
+          : primaryGap === "both_contributed"
+            ? `ईमानदार विश्लेषण: यहाँ दोनों तरफ़ चूक हुई—एक तरफ़ की अनदेखी/सफ़ाई और दूसरी तरफ़ के ताने/चुप्पी ने मिलकर बात बढ़ाई।`
+            : `ईमानदार विश्लेषण: यह हिस्सा अधूरा या बिना स्पीकर टैग के है—अगर पूरे झगड़े के 2-3 स्क्रीनशॉट डालें तो दोनों की भूमिका और साफ़ दिखेगी।`;
+
+    return {
+      title: "किसकी गलती और कहाँ बात बिगड़ी",
+      turning_point_quote: turningQuote,
+      where_it_shifted: whereItShifted,
+      partner_mistake: partnerMistake,
+      your_mistake: yourMistake,
+      primary_gap: primaryGap,
+      summary_verdict: summaryVerdict,
+    };
+  }
+
+  if (lang === "hinglish") {
+    const whereItShifted = worstOverall
+      ? `${formatShotTag(worstOverall.turn, ctx.screenshotCount, lang)}Baat exactly yahan bigdi jab “${truncateClause(worstOverall.turn.text, 48)}” likha gaya — ${describeFindingReason(worstOverall.tags, lang)}`
+      : `“${truncateClause(ctx.focusClause, 48)}” ke paas chat listening se hatkar ego/defense mode mein chali gayi.`;
+
+    const partnerMistake = !hasClearSpeakers
+      ? `Is pasted text mein clear speaker labels (${pName} vs ${yName}) nahi hain, isliye jhootha side guess nahi kar rahe — behtar verdict ke liye chat screenshots upload karein ya naam tag karein.`
+      : partnerWorst
+        ? `${pName} ki side: “${truncateClause(partnerWorst.turn.text, 46)}” — ${describeFindingReason(partnerWorst.tags, lang)}`
+        : partnerRepairs > 0
+          ? `${pName} ne baat shaanti se solve karne ki koshish ki; is chat mein unki side se koi major galti nahi dikh rahi.`
+          : `${pName} ne mainly apni genuine hurt ya expectation batayi hai — unhone be-wajah harsh attack nahi kiya.`;
+
+    const yourMistake = !hasClearSpeakers
+      ? `Visible messages dekhkar itna clear hai ki feel acknowledge karne se pehle baat defensive ya cold ho gayi.`
+      : youWorst
+        ? `${yName} ki side: “${truncateClause(youWorst.turn.text, 46)}” — ${describeFindingReason(youWorst.tags, lang)}`
+        : youRepairs > 0
+          ? `${yName} ne calm rehkar samjhane aur repair karne ki genuine koshish ki; yahan aapke tone mein major galti nahi dikhti.`
+          : `${yName} ki side se harsh attack nahi hai, bas context dene se pehle saamne wale ki feeling validate karna miss hua.`;
+
+    const summaryVerdict =
+      primaryGap === "mostly_partner"
+        ? `Practical Verdict: Yahan zyada friction ${pName} ke reaction (taana/shutdown/harshness) se bada, jabki ${yName} baat clear karne ke mode mein dikhe. Bina taane ke seedhi baat karna zaroori hai.`
+        : primaryGap === "mostly_you"
+          ? `Practical Verdict: Yahan zyada slip ${yName} ki side se hui (bina pehle hurt maane excuse dena ya wait/plan ko lightly lena). Seedha acknowledge karke fix karna sabse practical step hai.`
+          : primaryGap === "both_contributed"
+            ? `Practical Verdict: Is chat mein dono ki thodi-thodi galti rahi — ek side se delay/defensive safai aur doosri side se taunt ya cold shutdown ne milkar baat bhadkayi.`
+            : `Practical Verdict: Sirf is single text se kis side ka fault zyada tha yeh guess karna fair nahi hoga. Agar poori conversation ke 2–3 screenshots daalenge toh bilkul accurate breakdown milega.`;
+
+    return {
+      title: "Galti Kahan Hui · Honest Chat Read",
+      turning_point_quote: turningQuote,
+      where_it_shifted: whereItShifted,
+      partner_mistake: partnerMistake,
+      your_mistake: yourMistake,
+      primary_gap: primaryGap,
+      summary_verdict: summaryVerdict,
+    };
+  }
+
+  const whereItShifted = worstOverall
+    ? `${formatShotTag(worstOverall.turn, ctx.screenshotCount, lang)}The conversation shifted right at “${truncateClause(worstOverall.turn.text, 48)}” — ${describeFindingReason(worstOverall.tags, lang)}`
+    : `Around “${truncateClause(ctx.focusClause, 48)}”, the chat moved away from understanding each other into defensiveness.`;
+
+  const partnerMistake = !hasClearSpeakers
+    ? `Clear speaker tags (${pName} vs ${yName}) are missing in this pasted snippet, so DUO will not guess who typed which message. Upload chat screenshots or label speakers for exact attribution.`
+    : partnerWorst
+      ? `${pName}: “${truncateClause(partnerWorst.turn.text, 46)}” — ${describeFindingReason(partnerWorst.tags, lang)}`
+      : partnerRepairs > 0
+        ? `${pName} actively tried to calm things down and repair; no major communication slip stands out on their side here.`
+        : `${pName} mainly voiced hurt or unmet expectations without making a harsh personal attack.`;
+
+  const yourMistake = !hasClearSpeakers
+    ? `At the message level, tension rose because one line pushed defense or shut down instead of acknowledging what stung.`
+    : youWorst
+      ? `${yName}: “${truncateClause(youWorst.turn.text, 46)}” — ${describeFindingReason(youWorst.tags, lang)}`
+      : youRepairs > 0
+        ? `${yName} stayed grounded and tried to explain or repair calmly rather than escalating the argument.`
+        : `${yName} didn't lash out harshly, though validating feelings before explaining context was missed.`;
+
+  const summaryVerdict =
+    primaryGap === "mostly_partner"
+      ? `Practical Verdict: Most of the escalation here came from ${pName}'s tone or shutdown, while ${yName} stayed closer to repair. Both sides still need an honest reset without blame.`
+      : primaryGap === "mostly_you"
+        ? `Practical Verdict: The main slip here was on ${yName}'s side—either leaving them waiting/unheard or jumping into excuses before validating their hurt.`
+        : primaryGap === "both_contributed"
+          ? `Practical Verdict: Both contributed to this clash—defensiveness/delay on one side collided with sarcasm or cold shutdown on the other.`
+          : `Practical Verdict: Without clearer speaker attribution or earlier turns, assigning blame to one partner would be guesswork. Uploading 2–3 screenshots of the thread gives a far clearer read.`;
+
+  return {
+    title: "Where It Went Wrong · Honest Accountability",
+    turning_point_quote: turningQuote,
+    where_it_shifted: whereItShifted,
+    partner_mistake: partnerMistake,
+    your_mistake: yourMistake,
+    primary_gap: primaryGap,
+    summary_verdict: summaryVerdict,
   };
 }
 
@@ -876,6 +1290,7 @@ function buildFightFallback(
         title: "रिश्ते की सीख",
         body: takeawayBody,
       },
+      mistake_breakdown: buildMistakeBreakdown(ctx, "hindi"),
       ...(safetyNote ? { safety_note: safetyNote } : {}),
     };
   }
@@ -1016,6 +1431,7 @@ function buildFightFallback(
         title: "Relationship Takeaway",
         body: takeawayBody,
       },
+      mistake_breakdown: buildMistakeBreakdown(ctx, "hinglish"),
       ...(safetyNote ? { safety_note: safetyNote } : {}),
     };
   }
@@ -1153,6 +1569,7 @@ function buildFightFallback(
       title: "Relationship Takeaway",
       body: takeawayBody,
     },
+    mistake_breakdown: buildMistakeBreakdown(ctx, "english"),
     ...(safetyNote ? { safety_note: safetyNote } : {}),
   };
 }
@@ -1635,6 +2052,19 @@ export function normalizeDuoDecodeResult(raw: DuoDecodeResult, inputText: string
             }
           : {}),
     },
+    ...(raw.mistake_breakdown
+      ? {
+          mistake_breakdown: {
+            title: sanitizeTone(raw.mistake_breakdown.title),
+            turning_point_quote: sanitizeTone(raw.mistake_breakdown.turning_point_quote),
+            where_it_shifted: sanitizeTone(raw.mistake_breakdown.where_it_shifted),
+            partner_mistake: sanitizeTone(raw.mistake_breakdown.partner_mistake),
+            your_mistake: sanitizeTone(raw.mistake_breakdown.your_mistake),
+            primary_gap: raw.mistake_breakdown.primary_gap,
+            summary_verdict: sanitizeTone(raw.mistake_breakdown.summary_verdict),
+          },
+        }
+      : {}),
     ...(safetyNote ? { safety_note: sanitizeTone(safetyNote) } : {}),
   };
 }
