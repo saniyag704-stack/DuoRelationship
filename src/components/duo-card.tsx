@@ -19,7 +19,12 @@ import {
   MessageCircle,
 } from "lucide-react";
 import { toast } from "sonner";
-import { buildCardUrl, buildStoredCardUrl, type DuoMediaType } from "@/lib/duo-link";
+import {
+  buildCardUrl,
+  buildShareInviteMessage,
+  buildStoredCardUrl,
+  type DuoMediaType,
+} from "@/lib/duo-link";
 import { getShareOrigin } from "@/lib/share-origin";
 import {
   encodeFileForPreviewDataUrl,
@@ -110,26 +115,37 @@ export function DuoCard({ message, onLinkReady }: Props) {
     setPhase((prev) => (prev === "ready" ? "idle" : prev));
   }, [memories, track, message]);
 
+  const shareSummary = useMemo(() => {
+    const parts: string[] = [];
+    if (uploadedImageUrls.length > 0) {
+      parts.push(
+        `${uploadedImageUrls.length} ${uploadedImageUrls.length === 1 ? "Photo" : "Photos"}`,
+      );
+    }
+    parts.push(track.name);
+    return `Private DUO Card · ${parts.join(" · ")}`;
+  }, [uploadedImageUrls.length, track.name]);
+
   const shareTo = async (platform: "WhatsApp" | "Instagram" | "Snapchat") => {
     if (!link) return;
-    const text = `A little something for you 💛 ${link}`;
+    const text = buildShareInviteMessage(link);
     try {
-      await navigator.clipboard.writeText(link);
+      await navigator.clipboard.writeText(platform === "WhatsApp" ? link : text);
     } catch {
       /* noop */
     }
     if (platform === "WhatsApp") {
       const waUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
       if (waUrl.length <= 7600) {
-        toast.success("Link copied! Opening WhatsApp...");
+        toast.success("Invite copied! Opening WhatsApp...");
         window.open(waUrl, "_blank", "noopener,noreferrer");
       } else {
-        toast.success("Card link copied! Paste it directly in WhatsApp chat.");
+        toast.success("Card invite copied! Paste it directly in WhatsApp chat.");
         window.open("https://api.whatsapp.com/send", "_blank", "noopener,noreferrer");
       }
       return;
     }
-    toast.success(`Link copied! Opening ${platform}...`);
+    toast.success(`Invite copied! Opening ${platform}...`);
     const url =
       platform === "Instagram" ? "https://instagram.com/direct/inbox/" : "https://www.snapchat.com";
     window.open(url, "_blank", "noopener,noreferrer");
@@ -544,17 +560,23 @@ export function DuoCard({ message, onLinkReady }: Props) {
             </button>
           </div>
           <div
-            className="flex items-center gap-2 px-3 py-3 rounded-xl mb-3"
+            className="flex items-center gap-2.5 px-3.5 py-3 rounded-xl mb-3"
             style={{ background: "rgba(0,0,0,0.4)", border: "1px solid rgba(241,229,172,0.2)" }}
           >
             <Link2 size={14} className="text-gold shrink-0" />
-            <p className="text-[11px] text-foreground/90 truncate font-mono">{link}</p>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-medium text-foreground truncate">{shareSummary}</p>
+              <p className="text-[10px] text-muted-foreground truncate">
+                {link.split("?")[0]?.replace(/^https?:\/\//, "")}/...
+              </p>
+            </div>
             <button
               onClick={copyLink}
-              className="ml-auto text-gold shrink-0 active:scale-90 transition-transform"
+              className="ml-auto inline-flex items-center gap-1 rounded-lg border border-gold/25 bg-gold/10 px-2.5 py-1 text-[10px] font-semibold text-gold shrink-0 active:scale-90 transition-transform"
               aria-label="Copy link"
             >
-              <Copy size={14} />
+              <Copy size={12} />
+              <span>Copy</span>
             </button>
           </div>
           <div
@@ -628,14 +650,19 @@ export function DuoCard({ message, onLinkReady }: Props) {
               ✨ Your DUO Peace Card is ready
             </h3>
             <div
-              className="flex items-center gap-2 px-3 py-3 rounded-xl my-4"
+              className="flex items-center gap-2.5 px-3.5 py-3 rounded-xl my-4"
               style={{
                 background: "rgba(0,0,0,0.5)",
                 border: "1px solid rgba(241,229,172,0.2)",
               }}
             >
               <Link2 size={14} className="text-gold shrink-0" />
-              <p className="text-[11px] text-foreground/90 truncate font-mono">{link}</p>
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-medium text-foreground truncate">{shareSummary}</p>
+                <p className="text-[10px] text-muted-foreground truncate">
+                  {link.split("?")[0]?.replace(/^https?:\/\//, "")}/...
+                </p>
+              </div>
             </div>
             <div className="grid grid-cols-3 gap-2 mb-3">
               {(["WhatsApp", "Instagram", "Snapchat"] as const).map((platform) => (

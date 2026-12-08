@@ -5,6 +5,8 @@ import { toast } from "sonner";
 import { AppShell } from "@/components/app-shell";
 import { DuoCard } from "@/components/duo-card";
 import { recordPracticeActivity } from "@/lib/duo-activity";
+import { RIZZ_SCRIPTS, type RizzIntensityKey, type RizzStyleKey } from "@/lib/duo-assets";
+import { buildShareInviteMessage } from "@/lib/duo-link";
 
 const GhostIcon = ({ size = 20, className, ...props }: { size?: number; className?: string }) => (
   <svg
@@ -26,8 +28,8 @@ const GhostIcon = ({ size = 20, className, ...props }: { size?: number; classNam
   </svg>
 );
 
-type StyleKey = "cute" | "mature" | "dramatic";
-type IntensityKey = "mild" | "deep";
+type StyleKey = RizzStyleKey;
+type IntensityKey = RizzIntensityKey;
 
 export const Route = createFileRoute("/rizz")({
   head: () => ({
@@ -81,22 +83,7 @@ const intensities: { key: IntensityKey; label: string; emoji: string; hint: stri
   },
 ];
 
-const scripts: Record<IntensityKey, Record<StyleKey, string>> = {
-  mild: {
-    cute: "okayyy my bad fr — i saw the text, got distracted, and left you on read like a whole villain. not the vibe. i'm sorry. lmk when you're free, i owe you a proper reply and maybe a snack 🤍",
-    mature:
-      "Hey — I want to acknowledge I dropped the ball on getting back to you. It wasn't intentional, but I know it still felt dismissive. I'm sorry. I value our conversations and I'll be more present.",
-    dramatic:
-      "I have committed a crime against communication itself. Left on read? By me? Unforgivable. I am writing this from the pit of my shame spiral. Please accept my apology and this dramatic reenactment of my regret.",
-  },
-  deep: {
-    cute: "hey. i've been sitting with everything and i really don't want to lose what we have over the version of me that showed up. i messed up, and it wasn't small. i'm sorry — like actually sorry. when you're ready, i'd love to hear you out, no defense, just listening.",
-    mature:
-      "I've had time to reflect, and I want to own this clearly: I hurt you, and the reasons behind it don't undo the impact. I'm truly sorry. I don't expect this to fix things — I just want you to know I see it, I'm working on it, and I'm here when you're ready to talk.",
-    dramatic:
-      "I have replayed every second on loop and every single time, I was still wrong. This isn't a small oops — this is a full character arc realization. I'm sorry. Deeply, cinematically, on-my-knees sorry. Whatever it takes to make this right, I'm doing it.",
-  },
-};
+const scripts = RIZZ_SCRIPTS;
 
 function Rizz() {
   const search = Route.useSearch();
@@ -107,8 +94,8 @@ function Rizz() {
   const currentStyle = styleTabs.find((t) => t.key === style)!;
 
   const handleShare = async (platform: string, urlBuilder: (payload: string) => string) => {
-    const payload = duoLink ? `A little something for you 💛 ${duoLink}` : currentText;
-    const copyValue = duoLink || currentText;
+    const payload = duoLink ? buildShareInviteMessage(duoLink) : currentText;
+    const copyValue = duoLink ? (platform === "WhatsApp" ? duoLink : payload) : currentText;
     try {
       await navigator.clipboard.writeText(copyValue);
       recordPracticeActivity(

@@ -33,6 +33,72 @@ function toBase64Url(base64: string): string {
   return base64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
+function uint8ToBase64Url(bytes: Uint8Array): string {
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return toBase64Url(btoa(binary));
+}
+
+function base64ToUint8(base64: string): Uint8Array {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+/**
+ * Strips heavy VP8X + ICCP color-profile headers from WebP when a standalone
+ * VP8 / VP8L frame is present (saves ~450-600 bytes per photo in share links).
+ */
+function compactWebpToToken(rawBase64: string): string {
+  try {
+    const bytes = base64ToUint8(rawBase64);
+    if (
+      bytes.length < 20 ||
+      String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]) !== "RIFF" ||
+      String.fromCharCode(bytes[8], bytes[9], bytes[10], bytes[11]) !== "WEBP"
+    ) {
+      return `w:${toBase64Url(rawBase64)}`;
+    }
+
+    let pos = 12;
+    let foundAlpha = false;
+    let framePrefix: "v:" | "l:" | null = null;
+    let frameBytes: Uint8Array | null = null;
+
+    while (pos + 8 <= bytes.length) {
+      const id = String.fromCharCode(bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]);
+      const sz =
+        bytes[pos + 4] | (bytes[pos + 5] << 8) | (bytes[pos + 6] << 16) | (bytes[pos + 7] << 24);
+      const dataStart = pos + 8;
+      const dataEnd = dataStart + sz;
+      if (dataEnd > bytes.length) break;
+
+      if (id === "ALPH") {
+        foundAlpha = true;
+        break;
+      }
+      if ((id === "VP8 " || id === "VP8L") && !frameBytes) {
+        framePrefix = id === "VP8 " ? "v:" : "l:";
+        frameBytes = bytes.slice(dataStart, dataEnd);
+      }
+      pos = dataEnd + (sz % 2);
+    }
+
+    if (!foundAlpha && framePrefix && frameBytes) {
+      return `${framePrefix}${uint8ToBase64Url(frameBytes)}`;
+    }
+  } catch {
+    /* fallback to full w: token */
+  }
+  return `w:${toBase64Url(rawBase64)}`;
+}
+
 function renderDataUrlFromBitmap(
   bitmap: ImageBitmap,
   maxEdge: number,
@@ -53,34 +119,34 @@ function renderDataUrlFromBitmap(
 }
 
 /**
- * Compresses user gallery images into compact URL-safe tokens (`w:...` / `j:...`)
- * so partner links carry the user's actual photos across devices without cloud billing.
+ * Compresses user gallery images into compact URL-safe tokens (`v:` / `l:` / `w:` / `j:`)
+ * keeping shared links as short as possible while still carrying the user's real photos.
  */
 export async function encodeGalleryImagesForLink(files: File[]): Promise<string[]> {
   if (typeof window === "undefined" || files.length === 0) return [];
-  const totalBudgetChars = files.length <= 2 ? 4800 : 8400;
-  const perImageBudget = Math.max(1150, Math.floor(totalBudgetChars / files.length));
+  const totalBudgetChars = files.length === 1 ? 1500 : files.length === 2 ? 2300 : 3200;
+  const perImageBudget = Math.max(650, Math.floor(totalBudgetChars / files.length));
   const steps: Array<[number, number]> =
     files.length === 1
       ? [
-          [340, 0.62],
-          [260, 0.54],
-          [200, 0.45],
-          [150, 0.38],
-          [112, 0.32],
+          [260, 0.56],
+          [200, 0.48],
+          [160, 0.42],
+          [128, 0.35],
+          [96, 0.28],
         ]
       : files.length === 2
         ? [
-            [240, 0.54],
-            [180, 0.46],
-            [140, 0.38],
-            [110, 0.32],
+            [180, 0.48],
+            [144, 0.4],
+            [116, 0.34],
+            [92, 0.28],
           ]
         : [
-            [180, 0.48],
-            [140, 0.4],
-            [112, 0.34],
-            [92, 0.28],
+            [140, 0.42],
+            [112, 0.35],
+            [92, 0.3],
+            [76, 0.25],
           ];
 
   const tokens: string[] = [];
@@ -94,15 +160,15 @@ export async function encodeGalleryImagesForLink(files: File[]): Promise<string[
 
       for (const [edge, quality] of steps) {
         const webpUrl = renderDataUrlFromBitmap(bitmap, edge, "image/webp", quality);
-        const jpegUrl = webpUrl
-          ? null
-          : renderDataUrlFromBitmap(bitmap, edge, "image/jpeg", quality);
-        const chosen = webpUrl ?? jpegUrl;
-        if (!chosen) continue;
+        const token = webpUrl
+          ? compactWebpToToken(webpUrl.split(",")[1] ?? "")
+          : (() => {
+              const jpegUrl = renderDataUrlFromBitmap(bitmap, edge, "image/jpeg", quality);
+              if (!jpegUrl) return null;
+              return `j:${toBase64Url(jpegUrl.split(",")[1] ?? "")}`;
+            })();
 
-        const prefix = webpUrl ? "w:" : "j:";
-        const rawB64 = chosen.split(",")[1] ?? "";
-        const token = `${prefix}${toBase64Url(rawB64)}`;
+        if (!token) continue;
         bestToken = token;
 
         if (token.length <= perImageBudget) {

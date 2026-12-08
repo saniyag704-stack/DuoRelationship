@@ -2,6 +2,9 @@ import {
   DEFAULT_PHOTO_IDS,
   PHOTO_LIBRARY,
   SONG_LIBRARY,
+  SONG_LIST,
+  decodeRizzScriptKey,
+  encodeRizzScriptKey,
   resolvePhotos,
   resolveSong,
   type PhotoId,
@@ -44,10 +47,62 @@ export function buildStoredCardUrl(origin: string, cardId: string): string {
   return `${getShareOrigin(origin)}${BASE_PREFIX}/view-card?${params.toString()}`;
 }
 
+export function buildShareInviteMessage(url: string): string {
+  return `💛 I made a private DUO Peace Card for you ✨\nOpen it when you have a quiet minute:\n${url}`;
+}
+
 function fromBase64Url(token: string): string {
   const std = token.replace(/-/g, "+").replace(/_/g, "/");
   const pad = std.length % 4 === 0 ? "" : "=".repeat(4 - (std.length % 4));
   return `${std}${pad}`;
+}
+
+function wrapWebpChunkDataUrl(chunkFourCC: "VP8 " | "VP8L", b64url: string): string | null {
+  try {
+    const raw = atob(fromBase64Url(b64url));
+    const chunkLen = raw.length;
+    const paddedChunkLen = chunkLen + (chunkLen % 2);
+    const totalLen = 20 + paddedChunkLen;
+    const out = new Uint8Array(totalLen);
+
+    // RIFF header
+    out[0] = 0x52;
+    out[1] = 0x49;
+    out[2] = 0x46;
+    out[3] = 0x46;
+    const riffSize = totalLen - 8;
+    out[4] = riffSize & 0xff;
+    out[5] = (riffSize >> 8) & 0xff;
+    out[6] = (riffSize >> 16) & 0xff;
+    out[7] = (riffSize >> 24) & 0xff;
+
+    // WEBP + VP8/VP8L chunk header
+    out[8] = 0x57;
+    out[9] = 0x45;
+    out[10] = 0x42;
+    out[11] = 0x50;
+    out[12] = chunkFourCC.charCodeAt(0);
+    out[13] = chunkFourCC.charCodeAt(1);
+    out[14] = chunkFourCC.charCodeAt(2);
+    out[15] = chunkFourCC.charCodeAt(3);
+    out[16] = chunkLen & 0xff;
+    out[17] = (chunkLen >> 8) & 0xff;
+    out[18] = (chunkLen >> 16) & 0xff;
+    out[19] = (chunkLen >> 24) & 0xff;
+
+    for (let i = 0; i < chunkLen; i++) {
+      out[20 + i] = raw.charCodeAt(i);
+    }
+
+    let binary = "";
+    const step = 0x8000;
+    for (let i = 0; i < out.length; i += step) {
+      binary += String.fromCharCode(...out.subarray(i, i + step));
+    }
+    return `data:image/webp;base64,${btoa(binary)}`;
+  } catch {
+    return null;
+  }
 }
 
 export function decodePortablePhotosFromHash(hash: string): string[] {
@@ -60,6 +115,12 @@ export function decodePortablePhotosFromHash(hash: string): string[] {
   return raw
     .split(".")
     .map((part) => {
+      if (part.startsWith("v:") && part.length > 10) {
+        return wrapWebpChunkDataUrl("VP8 ", part.slice(2));
+      }
+      if (part.startsWith("l:") && part.length > 10) {
+        return wrapWebpChunkDataUrl("VP8L", part.slice(2));
+      }
       if (part.startsWith("w:") && part.length > 10) {
         return `data:image/webp;base64,${fromBase64Url(part.slice(2))}`;
       }
@@ -100,7 +161,7 @@ export async function fetchStoredCard(cardId: string): Promise<DuoCardPayload> {
   };
 }
 
-/** Builds the deterministic, self-contained share URL including compressed user gallery photos. */
+/** Builds a compact, shareable DUO Card URL carrying user gallery photos & chosen song. */
 export function buildCardUrl(opts: {
   origin: string;
   songId: SongId;
@@ -111,16 +172,29 @@ export function buildCardUrl(opts: {
   expiresAt: number;
 }): string {
   const params = new URLSearchParams();
-  params.set("view", "card");
-  params.set("song", opts.songId);
+  params.set("c", "1");
+
+  const songIndex = Math.max(
+    0,
+    SONG_LIST.findIndex((s) => s.id === opts.songId),
+  );
+  params.set("s", String(songIndex));
+
+  const scriptCode = encodeRizzScriptKey(opts.message);
+  if (scriptCode) {
+    params.set("k", scriptCode);
+  } else {
+    params.set("msg", opts.message);
+  }
+
+  params.set("e", opts.expiresAt.toString(36));
+
   if (opts.photoIds && opts.photoIds.length > 0) {
     params.set("photos", opts.photoIds.join(","));
   }
   if (opts.customAudioName?.trim()) {
     params.set("an", opts.customAudioName.trim());
   }
-  params.set("msg", opts.message);
-  params.set("exp", String(opts.expiresAt));
 
   const base = `${getShareOrigin(opts.origin)}${BASE_PREFIX}/?${params.toString()}`;
   if (opts.photoTokens && opts.photoTokens.length > 0) {
@@ -129,14 +203,19 @@ export function buildCardUrl(opts: {
   return base;
 }
 
-/** Never throws — always returns a renderable card, prioritizing user gallery photos from URL hash. */
+/** Never throws — decodes compact (`?c=1&s=...&k=...#p=...`) and legacy (`?view=card&song=...`) links. */
 export function decodeCardFromSearch(search: string, hash?: string): DuoCardPayload {
   const p = new URLSearchParams(search);
   const rawMsg = p.get("msg");
-  const message = rawMsg && rawMsg.trim() ? rawMsg : FALLBACK_MESSAGE;
+  const scriptMsg = decodeRizzScriptKey(p.get("k"));
+  const message =
+    rawMsg && rawMsg.trim() ? rawMsg : scriptMsg && scriptMsg.trim() ? scriptMsg : FALLBACK_MESSAGE;
 
-  const songId = (p.get("song") ?? "") as SongId;
-  const song = resolveSong(songId);
+  const songIdxRaw = p.get("s");
+  const idx = songIdxRaw !== null ? Number(songIdxRaw) : -1;
+  const compactSong =
+    Number.isInteger(idx) && idx >= 0 && idx < SONG_LIST.length ? SONG_LIST[idx] : null;
+  const song = compactSong ?? resolveSong(p.get("song"));
   const customTrackName = p.get("an")?.trim() || null;
 
   const rawHash = hash ?? (typeof window !== "undefined" ? window.location.hash : "");
@@ -147,9 +226,11 @@ export function decodeCardFromSearch(search: string, hash?: string): DuoCardPayl
     .map((s) => s.trim())
     .filter((s): s is PhotoId => s in PHOTO_LIBRARY);
 
-  const expRaw = Number(p.get("exp"));
+  const compactExp = p.get("e") ? parseInt(p.get("e")!, 36) : NaN;
+  const legacyExp = Number(p.get("exp"));
+  const parsedExp = Number.isFinite(compactExp) ? compactExp : legacyExp;
   const expiresAt =
-    Number.isFinite(expRaw) && expRaw > Date.now() ? expRaw : Date.now() + 7 * 86400000;
+    Number.isFinite(parsedExp) && parsedExp > Date.now() ? parsedExp : Date.now() + 7 * 86400000;
 
   const images = hashImages.length
     ? hashImages
@@ -174,7 +255,7 @@ export function decodeCardFromSearch(search: string, hash?: string): DuoCardPayl
 /** True when the current URL is a shared DUO card. */
 export function isCardLink(search: string): boolean {
   const p = new URLSearchParams(search);
-  return p.get("view") === "card" || p.get("card") === "true";
+  return p.get("c") === "1" || p.get("view") === "card" || p.get("card") === "true";
 }
 
 export { SONG_LIBRARY };
