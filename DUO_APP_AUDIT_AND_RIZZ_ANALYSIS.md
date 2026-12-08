@@ -52,14 +52,14 @@ User question: *"Agar koi couple Rizz se card banake partner ke phone par share 
 
 ---
 
-## 4. Feature-by-Feature Route Audit
+## 4. Feature-by-Feature Route Audit & Live Mobile Sweep (`390x844` on GitHub Pages)
 
-| Feature / Route | Status | Verified Capabilities & Edge Cases |
+| Feature / Route | Status | Verified Capabilities & Live Browser Evidence |
 | :--- | :--- | :--- |
-| **Home (`/`, `src/routes/index.tsx`)** | Verified | Couple Names save (`duo_couple_names_v1`), Hinglish/English/Hindi live toggle, Zero Dummy Data initial state (`duo_real_activity_v1`), 5 Daily Check-In moods, 5 Daily Micro-Habits + PNG Story download, Shared Ritual Invite + `?c=1` `SharedCardGate`. |
-| **Decode (`/decode`, `src/routes/decode.tsx`)** | Verified | Unlimited multi-screenshot sequential `Tesseract.js` OCR (`eng`+`hin`), reorder/remove controls, 2-chat Demo button, Auto-Mood (`fight_tension` / `happy_connection`), **Accountability & Turning Point (`mistake_breakdown`)** + language mirroring + non-toxic safety guard. |
-| **Simulator (`/simulator`, `src/components/sync/ConversationSimulator.tsx`)** | Verified | 6 relationship scenarios + custom partner question, Auto/English/Hinglish/Hindi support, Gottman/EFT psychology signal detection + Warmth meter, Coach feedback + Practice log + Voice mic integration. |
-| **Rizz (`/rizz`, `src/routes/rizz.tsx`, `src/components/duo-card.tsx`)** | Fixed & Verified | `Cute`/`Mature`/`Dramatic` × `Mild`/`Deep` scripts, Gallery-only photos (Shareable Memories presets removed), compact share URL + WhatsApp length guard, `<audio>` error/timeout ambient pad fallback, `HTMLImageElement` upload fallback, 7-day expiry countdown. |
+| **Home (`/`, `src/routes/index.tsx`)** | Verified | `390x844` mobile layout (`overflowsCount: 0`), Couple Names & Hinglish/English/Hindi support, 5 Daily Check-In moods update 1-Tap Guidance + CTA, Daily Micro-Habit visible, real activity Pulse renders cleanly. |
+| **Decode (`/decode`, `src/routes/decode.tsx`)** | Verified | `"Try Demo (2 Chats)"` sequential `Tesseract.js` OCR (`whatsapp-part-1.png` + `whatsapp-part-2.png`, 289 chars) + `"Decode All 2 Screenshots"` -> `"Galti Kahan Hui · Honest Chat Read"` (`Dono Ki Galti`, `Turning Point in Chat`, `Partner's Side`, `Your Side`, `Practical Verdict`, `The Trap`, `Next Move Reply`) renders with zero overlap. Note: GitHub Pages static host returns fallback 404 before client SPA renders deep route URLs directly (expected for GH Pages; Firebase `firebase.json` rewrite avoids this). |
+| **Simulator (`/simulator`, `src/components/sync/ConversationSimulator.tsx`)** | Verified | All 6 scenarios (`Cancelled Plans` to `Feeling Unheard`), `Hurt · Angry Mode`, `Warmth 24%` meter, and `Couple Feeling Coach · Clear Answers` (3 response cards) render cleanly on mobile with zero overflow. |
+| **Rizz (`/rizz`, `src/routes/rizz.tsx`, `src/components/duo-card.tsx`)** | Fixed & Verified | Uploaded 2 gallery PNGs + selected `Golden Hour` -> generated compact share link (`1745` chars). Fresh tab at `390x844` showed `"Private Invitation"` + `"Chosen for you: 🌅 Golden Hour"` + `"📸 2 selected photos inside"` -> clicking `"TAP TO ENTER & LISTEN"` streamed `SoundHelix-Song-8.mp3` (HTTP `206`), rendered both decoded `data:image/webp;base64,...` slides (`340.8 x 340.8px`), typewriter message, and `06d 23h 58m` countdown cleanly. |
 | **Recipient Views (`/view-card`, `/peace/:id`)** | Verified | Never returns a dead-end error screen: fetches stored card first -> falls back to compact URL decode (`decodeCardFromSearch`) -> falls back to preset defaults. |
 
 ---
