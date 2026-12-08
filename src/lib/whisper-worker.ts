@@ -1,4 +1,9 @@
-import { env, pipeline, type AutomaticSpeechRecognitionPipeline } from "@huggingface/transformers";
+import {
+  env,
+  pipeline,
+  Tensor,
+  type AutomaticSpeechRecognitionPipeline,
+} from "@huggingface/transformers";
 
 // Force single-threaded WebAssembly inside the dedicated Worker so static builds work without COOP/COEP headers.
 env.allowLocalModels = false;
@@ -10,6 +15,8 @@ if (onnxWasm) {
   onnxWasm.proxy = false;
 }
 
+type LangPref = "auto" | "English" | "Hinglish" | "Hindi";
+
 type LoadMessage = {
   type: "load";
 };
@@ -18,12 +25,13 @@ type TranscribeMessage = {
   type: "transcribe";
   id: number;
   audio: Float32Array;
-  language?: "hindi" | "english";
+  languagePref?: LangPref;
 };
 
 type WorkerRequest = LoadMessage | TranscribeMessage;
 
-const MODEL_ID = "Xenova/whisper-tiny";
+// whisper-base (q8, ~73MB cached once) loads reliably in browser WASM and supports English + Hinglish/Hindi without translating speech into English.
+const MODEL_ID = "Xenova/whisper-base";
 
 const HALLUCINATION_PATTERNS = [
   /^\[.*\]$/,
@@ -32,24 +40,60 @@ const HALLUCINATION_PATTERNS = [
   /^[\s.,!?…-]+$/,
 ];
 
+const UNWANTED_SCRIPT_REGEX =
+  /[\u0400-\u052F\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\u0980-\u0DFF\u0E00-\u109F\u1100-\u11FF\u3000-\u9FFF\uAC00-\uD7AF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+
 const workerScope = self as unknown as {
   postMessage: (message: unknown) => void;
   addEventListener: typeof self.addEventListener;
 };
 
 let asrPromise: Promise<AutomaticSpeechRecognitionPipeline> | null = null;
+let cachedHiSuppressTokens: number[] | null = null;
+
+function isAllowedTranscriptChar(ch: string): boolean {
+  const cp = ch.codePointAt(0);
+  if (cp === undefined) return false;
+  return (
+    (cp >= 0x20 && cp <= 0x7e) || (cp >= 0x0900 && cp <= 0x097f) || (cp >= 0x2013 && cp <= 0x2026)
+  );
+}
 
 function sanitizeTranscript(raw: string): string {
-  const cleaned = raw
-    .replace(/\[[^\]]*\]/g, " ")
-    .replace(/\([^)]*\)/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  const withoutTags = raw.replace(/\[[^\]]*\]/g, " ").replace(/\([^)]*\)/g, " ");
+  const filtered = Array.from(withoutTags).filter(isAllowedTranscriptChar).join("");
+  const cleaned = filtered.replace(/\s+/g, " ").trim();
   if (!cleaned) return "";
   for (const pat of HALLUCINATION_PATTERNS) {
     if (pat.test(cleaned)) return "";
   }
   return cleaned;
+}
+
+function getHiSuppressTokens(transcriber: AutomaticSpeechRecognitionPipeline): number[] {
+  if (cachedHiSuppressTokens) return cachedHiSuppressTokens;
+  const genCfg = (
+    transcriber.model as unknown as {
+      generation_config?: {
+        suppress_tokens?: number[];
+        decoder_start_token_id?: number;
+      };
+    }
+  )?.generation_config;
+  const baseSuppress = new Set<number>(genCfg?.suppress_tokens ?? []);
+  const specialEnd = genCfg?.decoder_start_token_id ?? 50257;
+  for (let id = 0; id < specialEnd; id++) {
+    try {
+      const tok = transcriber.tokenizer.decode([id], { skip_special_tokens: true });
+      if (tok && UNWANTED_SCRIPT_REGEX.test(tok)) {
+        baseSuppress.add(id);
+      }
+    } catch {
+      // ignore invalid byte sequences
+    }
+  }
+  cachedHiSuppressTokens = Array.from(baseSuppress);
+  return cachedHiSuppressTokens;
 }
 
 async function getPipeline(): Promise<AutomaticSpeechRecognitionPipeline> {
@@ -99,11 +143,59 @@ async function getPipeline(): Promise<AutomaticSpeechRecognitionPipeline> {
   return asrPromise;
 }
 
+async function resolveWhisperLanguage(
+  transcriber: AutomaticSpeechRecognitionPipeline,
+  audio: Float32Array,
+  pref: LangPref,
+): Promise<"english" | "hindi"> {
+  if (pref === "English") return "english";
+  if (pref === "Hindi") return "hindi";
+
+  // Auto-detect spoken language per clip for "auto" & "Hinglish" (Hindi-English mix)
+  try {
+    const inputs = await (
+      transcriber.processor as unknown as (a: Float32Array) => Promise<Record<string, unknown>>
+    )(audio);
+    const genCfg = (
+      transcriber.model as unknown as {
+        generation_config?: {
+          decoder_start_token_id?: number;
+          lang_to_id?: Record<string, number>;
+        };
+      }
+    )?.generation_config;
+    const startId = genCfg?.decoder_start_token_id;
+    const langMap = genCfg?.lang_to_id;
+    if (typeof startId === "number" && langMap) {
+      const out = await (
+        transcriber.model as unknown as {
+          forward: (args: Record<string, unknown>) => Promise<{ logits: { data: Float32Array } }>;
+        }
+      ).forward({
+        ...inputs,
+        decoder_input_ids: new Tensor("int64", BigInt64Array.from([BigInt(startId)]), [1, 1]),
+      });
+      const logits = out.logits.data;
+      const enScore = logits[langMap["<|en|>"]] ?? -Infinity;
+      const hiScore = Math.max(
+        logits[langMap["<|hi|>"]] ?? -Infinity,
+        logits[langMap["<|ur|>"]] ?? -Infinity,
+      );
+      const hiBias = pref === "Hinglish" ? 1.0 : 0;
+      return hiScore + hiBias >= enScore ? "hindi" : "english";
+    }
+  } catch {
+    // Fall back safely if direct forward probe is unavailable
+  }
+  return pref === "Hinglish" ? "hindi" : "english";
+}
+
 workerScope.addEventListener("message", async (ev: MessageEvent<WorkerRequest>) => {
   const msg = ev.data;
   if (msg.type === "load") {
     try {
-      await getPipeline();
+      const transcriber = await getPipeline();
+      getHiSuppressTokens(transcriber);
       workerScope.postMessage({ type: "ready" });
     } catch (err) {
       asrPromise = null;
@@ -118,14 +210,14 @@ workerScope.addEventListener("message", async (ev: MessageEvent<WorkerRequest>) 
   if (msg.type === "transcribe") {
     try {
       const transcriber = await getPipeline();
-      const options: Record<string, unknown> = {
+      const lang = await resolveWhisperLanguage(transcriber, msg.audio, msg.languagePref ?? "auto");
+      const suppressTokens = lang === "hindi" ? getHiSuppressTokens(transcriber) : undefined;
+      const output = await transcriber(msg.audio, {
+        language: lang,
         task: "transcribe",
         return_timestamps: false,
-      };
-      if (msg.language) {
-        options.language = msg.language;
-      }
-      const output = await transcriber(msg.audio, options);
+        ...(suppressTokens ? { suppress_tokens: suppressTokens } : {}),
+      });
       const rawText = Array.isArray(output)
         ? output.map((item) => item.text ?? "").join(" ")
         : (output?.text ?? "");

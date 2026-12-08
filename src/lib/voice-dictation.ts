@@ -196,7 +196,7 @@ function ensureWhisperWorker(onProgress?: (progress: number) => void): Promise<v
 
 async function transcribeViaBrowserWhisper(
   pcm16k: Float32Array,
-  language?: "hindi" | "english",
+  languagePref: "auto" | DictationLang,
 ): Promise<string> {
   await ensureWhisperWorker();
   if (!whisperWorker) return "";
@@ -205,14 +205,14 @@ async function transcribeViaBrowserWhisper(
     const timer = setTimeout(() => {
       whisperPending.delete(id);
       resolve("");
-    }, 20000);
+    }, 25000);
     whisperPending.set(id, (text) => {
       clearTimeout(timer);
       resolve(text.trim());
     });
     // Copy slice so ownership transfer never mutates caller buffer if reused.
     const audioCopy = new Float32Array(pcm16k);
-    whisperWorker!.postMessage({ type: "transcribe", id, audio: audioCopy, language }, [
+    whisperWorker!.postMessage({ type: "transcribe", id, audio: audioCopy, languagePref }, [
       audioCopy.buffer,
     ]);
   });
@@ -349,10 +349,7 @@ export async function startVoiceDictation(opts: {
 
   const sttLang =
     opts.explicitPref === "auto" ? (opts.lang === "Hindi" ? "Hindi" : "auto") : opts.explicitPref;
-  const whisperLang: "hindi" | "english" =
-    opts.explicitPref === "Hindi" || (opts.explicitPref === "auto" && opts.lang === "Hindi")
-      ? "hindi"
-      : "english";
+  const whisperPref: "auto" | DictationLang = opts.explicitPref;
 
   const transcribeChunk = async (
     captured: Float32Array,
@@ -381,7 +378,7 @@ export async function startVoiceDictation(opts: {
       }
     }
 
-    return transcribeViaBrowserWhisper(pcm16k, whisperLang);
+    return transcribeViaBrowserWhisper(pcm16k, whisperPref);
   };
 
   const triggerInterimSnapshot = () => {
@@ -515,9 +512,9 @@ export async function startVoiceDictation(opts: {
               ambientSum += rms;
               ambientCount += 1;
             }
-            const ambientRms = ambientCount > 0 ? ambientSum / ambientCount : 0.006;
-            const speechRmsThreshold = Math.max(0.012, ambientRms * 2.0);
-            const isSpeechFrame = rms > speechRmsThreshold && peakAbs > 0.03;
+            const ambientRms = ambientCount > 0 ? ambientSum / ambientCount : 0.005;
+            const speechRmsThreshold = Math.max(0.0045, ambientRms * 1.5);
+            const isSpeechFrame = rms > speechRmsThreshold && peakAbs > 0.012;
 
             if (isSpeechFrame) {
               speechFrameStreak += 1;
@@ -535,18 +532,18 @@ export async function startVoiceDictation(opts: {
 
             const elapsed = now - chunkStartAt;
             const silenceGap = now - lastVoiceAt;
-            if (hasVoiceInChunk && ((silenceGap >= 1000 && elapsed >= 1050) || elapsed >= 8500)) {
+            if (hasVoiceInChunk && ((silenceGap >= 750 && elapsed >= 850) || elapsed >= 8500)) {
               flushFallbackChunk();
             } else if (
               hasVoiceInChunk &&
               !interimInFlight &&
               whisperReady &&
-              now - lastInterimAt >= 900 &&
+              now - lastInterimAt >= 1200 &&
               elapsed >= 750
             ) {
               triggerInterimSnapshot();
             } else if (!hasVoiceInChunk && speechChunks.length > 6) {
-              speechChunks = speechChunks.slice(-3);
+              speechChunks = speechChunks.slice(-4);
               chunkStartAt = now;
             }
           };
@@ -665,13 +662,13 @@ export async function startVoiceDictation(opts: {
   }
 
   const recognitionLang =
-    opts.explicitPref === "Hindi"
+    opts.explicitPref === "Hindi" || opts.explicitPref === "Hinglish"
       ? "hi-IN"
       : opts.explicitPref === "English"
-        ? "en-US"
-        : opts.lang === "Hindi"
-          ? "hi-IN"
-          : "en-IN";
+        ? "en-IN"
+        : opts.lang === "English"
+          ? "en-IN"
+          : "hi-IN";
 
   let consecutiveEmptyEnds = 0;
 
@@ -691,7 +688,7 @@ export async function startVoiceDictation(opts: {
       if (!didStart && !stopped && !fallbackActive) {
         void activateAudioFallback("network-or-unsupported");
       }
-    }, 2200);
+    }, 1100);
 
     rec.onstart = () => {
       didStart = true;

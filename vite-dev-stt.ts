@@ -87,11 +87,17 @@ for raw in sys.stdin:
         if lang_pref == "Hindi":
             google_langs = ["hi-IN"]
         elif lang_pref == "English":
-            google_langs = ["en-US"]
+            google_langs = ["en-IN", "en-US"]
         elif lang_pref == "Hinglish":
-            google_langs = ["en-IN"]
+            google_langs = ["hi-IN"]
         else:
-            google_langs = ["en-IN", "hi-IN"]
+            # Auto-detect spoken language before routing so English stays English and Hindi/Hinglish stays natural.
+            try:
+                model = get_whisper()
+                _, info = model.transcribe(pcm, beam_size=1, best_of=1, temperature=0.0)
+                google_langs = ["hi-IN"] if info.language in ("hi", "ur") else ["en-IN"]
+            except Exception:
+                google_langs = ["hi-IN", "en-IN"]
 
         out_text = ""
         used_fallback = False
