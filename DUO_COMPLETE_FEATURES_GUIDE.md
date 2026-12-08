@@ -68,7 +68,7 @@ Yeh document **`d:\relationship duo`** repository (synced with **`D:\duo app\duo
 - **6 Built-in Scenarios + Custom Partner Question:** `plans`, `replies`, `reassurance`, `trust`, `forgotten_date`, `listening`.
 - **Couple Psychology Signal Analyzer (`analyzeUserPsychology`):** Partner mood (`hurt` -> `guarded` -> `softening` -> `connected`) aur `0–100%` Warmth meter live update hota hai.
 - **Couple Feeling Coach + Practice Log:** Personalized empathy feedback, localized suggested replies (`Copy`, `Edit`, `Send`), aur real activity logging.
-- **Live Voice Dictation (`src/lib/voice-dictation.ts` + `vite-dev-stt.ts`):** Browser `SpeechRecognition` + local dev `/__duo-stt` fallback.
+- **Live Voice Dictation (`src/lib/voice-dictation.ts` + `src/lib/whisper-worker.ts` + `vite-dev-stt.ts`):** Browser `SpeechRecognition` (synchronous gesture startup), local dev `/__duo-stt`, aur static GitHub Pages / Firebase Hosting / Electron browsers ke liye client-side WebAssembly `Xenova/whisper-tiny` Web Worker fallback (`@huggingface/transformers`).
 
 ---
 
@@ -97,7 +97,7 @@ Yeh document **`d:\relationship duo`** repository (synced with **`D:\duo app\duo
 - `eslint.config.js`, `firebase.json`, `vite.config.ts`, `vite-dev-stt.ts`, `start-duo-server.ps1`, `cloudflared.exe`
 - `.github/workflows/deploy-pages.yml` — Automated GitHub Pages CI/CD build & deploy (`GITHUB_PAGES=true`)
 
-### Application Source Files (`src/` — 90 Files)
+### Application Source Files (`src/` — 91 Files)
 
 #### Routes (`src/routes/` — 8 Files)
 - `src/routes/__root.tsx`
@@ -121,7 +121,7 @@ Yeh document **`d:\relationship duo`** repository (synced with **`D:\duo app\duo
 - `src/components/weekly-vibe-report.tsx`
 - `src/components/ui/` (46 Shadcn/Radix UI primitives: `accordion.tsx`, `alert.tsx`, `alert-dialog.tsx`, `aspect-ratio.tsx`, `avatar.tsx`, `badge.tsx`, `breadcrumb.tsx`, `button.tsx`, `calendar.tsx`, `card.tsx`, `carousel.tsx`, `chart.tsx`, `checkbox.tsx`, `collapsible.tsx`, `command.tsx`, `context-menu.tsx`, `dialog.tsx`, `drawer.tsx`, `dropdown-menu.tsx`, `form.tsx`, `hover-card.tsx`, `input.tsx`, `input-otp.tsx`, `label.tsx`, `menubar.tsx`, `navigation-menu.tsx`, `pagination.tsx`, `popover.tsx`, `progress.tsx`, `radio-group.tsx`, `resizable.tsx`, `scroll-area.tsx`, `select.tsx`, `separator.tsx`, `sheet.tsx`, `sidebar.tsx`, `skeleton.tsx`, `slider.tsx`, `sonner.tsx`, `switch.tsx`, `table.tsx`, `tabs.tsx`, `textarea.tsx`, `toggle.tsx`, `toggle-group.tsx`, `tooltip.tsx`)
 
-#### Business Logic, Audio/Photo Codecs & Server Functions (`src/lib/` — 15 Files)
+#### Business Logic, Audio/Photo Codecs & Server Functions (`src/lib/` — 16 Files)
 - `src/lib/couple-analysis.ts`
 - `src/lib/decode-server.ts`
 - `src/lib/duo-activity.ts`
@@ -137,6 +137,7 @@ Yeh document **`d:\relationship duo`** repository (synced with **`D:\duo app\duo
 - `src/lib/share-origin.ts`
 - `src/lib/utils.ts`
 - `src/lib/voice-dictation.ts`
+- `src/lib/whisper-worker.ts`
 
 #### Supabase Integration, Hooks, Router & Entry Points (12 Files)
 - `src/hooks/use-mobile.tsx`
@@ -151,7 +152,7 @@ Yeh document **`d:\relationship duo`** repository (synced with **`D:\duo app\duo
 - `src/server.ts`
 - `src/start.ts`
 - `src/styles.css`
-*(Exact verified count across `src/`: 8 + 9 + 46 + 15 + 12 = 90 files)*
+*(Exact verified count across `src/`: 8 + 9 + 46 + 16 + 12 = 91 files)*
 
 ---
 

@@ -30,6 +30,7 @@ interface BrowserSpeechRecognition {
   interimResults: boolean;
   lang: string;
   onstart: (() => void) | null;
+  onsoundstart?: (() => void) | null;
   onresult: ((event: BrowserSpeechRecognitionEvent) => void) | null;
   onerror: ((event: BrowserSpeechRecognitionErrorEvent) => void) | null;
   onend: (() => void) | null;
@@ -57,34 +58,12 @@ export function joinSpokenText(base: string, spoken: string): string {
   return `${b} ${s}`;
 }
 
-function downsampleTo16kPcmWav(samples: Float32Array, sourceRate: number): Blob {
+function resampleTo16kFloat32(samples: Float32Array, sourceRate: number): Float32Array {
   const targetRate = 16000;
+  if (sourceRate === targetRate) return samples;
   const ratio = sourceRate / targetRate;
   const targetLength = Math.max(1, Math.round(samples.length / ratio));
-  const buffer = new ArrayBuffer(44 + targetLength * 2);
-  const view = new DataView(buffer);
-
-  const writeAscii = (offset: number, str: string) => {
-    for (let i = 0; i < str.length; i++) {
-      view.setUint8(offset + i, str.charCodeAt(i));
-    }
-  };
-
-  writeAscii(0, "RIFF");
-  view.setUint32(4, 36 + targetLength * 2, true);
-  writeAscii(8, "WAVE");
-  writeAscii(12, "fmt ");
-  view.setUint32(16, 16, true); // PCM chunk size
-  view.setUint16(20, 1, true); // PCM format
-  view.setUint16(22, 1, true); // mono
-  view.setUint32(24, targetRate, true);
-  view.setUint32(28, targetRate * 2, true);
-  view.setUint16(32, 2, true);
-  view.setUint16(34, 16, true);
-  writeAscii(36, "data");
-  view.setUint32(40, targetLength * 2, true);
-
-  let offset = 44;
+  const out = new Float32Array(targetLength);
   for (let i = 0; i < targetLength; i++) {
     const start = Math.floor(i * ratio);
     const end = Math.min(samples.length, Math.floor((i + 1) * ratio));
@@ -94,8 +73,39 @@ function downsampleTo16kPcmWav(samples: Float32Array, sourceRate: number): Blob 
       sum += samples[j];
       count++;
     }
-    const avg = count > 0 ? sum / count : (samples[start] ?? 0);
-    const clamped = Math.max(-1, Math.min(1, avg));
+    out[i] = count > 0 ? sum / count : (samples[start] ?? 0);
+  }
+  return out;
+}
+
+function encode16kPcmWav(pcm16k: Float32Array): Blob {
+  const targetRate = 16000;
+  const buffer = new ArrayBuffer(44 + pcm16k.length * 2);
+  const view = new DataView(buffer);
+
+  const writeAscii = (offset: number, str: string) => {
+    for (let i = 0; i < str.length; i++) {
+      view.setUint8(offset + i, str.charCodeAt(i));
+    }
+  };
+
+  writeAscii(0, "RIFF");
+  view.setUint32(4, 36 + pcm16k.length * 2, true);
+  writeAscii(8, "WAVE");
+  writeAscii(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, targetRate, true);
+  view.setUint32(28, targetRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeAscii(36, "data");
+  view.setUint32(40, pcm16k.length * 2, true);
+
+  let offset = 44;
+  for (let i = 0; i < pcm16k.length; i++) {
+    const clamped = Math.max(-1, Math.min(1, pcm16k[i]));
     view.setInt16(offset, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
     offset += 2;
   }
@@ -115,6 +125,105 @@ function concatFloat32(chunks: Float32Array[]): Float32Array {
   return out;
 }
 
+// Singleton in-browser Whisper WASM worker (only spawned on demand when native STT isn't available).
+let whisperWorker: Worker | null = null;
+let whisperReady = false;
+let whisperLoadPromise: Promise<void> | null = null;
+let whisperReqSeq = 0;
+const whisperProgressListeners = new Set<(progress: number) => void>();
+const whisperPending = new Map<number, (text: string) => void>();
+let localDevProbeFailed = false;
+
+function ensureWhisperWorker(onProgress?: (progress: number) => void): Promise<void> {
+  if (typeof window === "undefined" || typeof Worker === "undefined") {
+    return Promise.reject(new Error("Web Workers unavailable"));
+  }
+  if (onProgress) whisperProgressListeners.add(onProgress);
+  if (whisperReady && whisperWorker) return Promise.resolve();
+  if (whisperLoadPromise) return whisperLoadPromise;
+
+  whisperWorker = new Worker(new URL("./whisper-worker.ts", import.meta.url), {
+    type: "module",
+  });
+
+  whisperLoadPromise = new Promise<void>((resolve, reject) => {
+    const w = whisperWorker!;
+    w.onmessage = (
+      ev: MessageEvent<{
+        type: "progress" | "ready" | "error" | "result";
+        progress?: number;
+        id?: number;
+        text?: string;
+        error?: string;
+      }>,
+    ) => {
+      const msg = ev.data;
+      if (msg.type === "progress" && typeof msg.progress === "number") {
+        whisperProgressListeners.forEach((fn) => fn(msg.progress!));
+        return;
+      }
+      if (msg.type === "ready") {
+        whisperReady = true;
+        resolve();
+        return;
+      }
+      if (msg.type === "error") {
+        whisperLoadPromise = null;
+        whisperReady = false;
+        whisperWorker?.terminate();
+        whisperWorker = null;
+        reject(new Error(msg.error ?? "Whisper load failed"));
+        return;
+      }
+      if (msg.type === "result" && typeof msg.id === "number") {
+        const cb = whisperPending.get(msg.id);
+        whisperPending.delete(msg.id);
+        cb?.(msg.text ?? "");
+      }
+    };
+    w.onerror = () => {
+      whisperLoadPromise = null;
+      whisperReady = false;
+      whisperWorker?.terminate();
+      whisperWorker = null;
+      reject(new Error("Whisper worker crashed"));
+    };
+    w.postMessage({ type: "load" });
+  });
+
+  return whisperLoadPromise;
+}
+
+async function transcribeViaBrowserWhisper(
+  pcm16k: Float32Array,
+  language?: "hindi" | "english",
+): Promise<string> {
+  await ensureWhisperWorker();
+  if (!whisperWorker) return "";
+  const id = ++whisperReqSeq;
+  return new Promise<string>((resolve) => {
+    const timer = setTimeout(() => {
+      whisperPending.delete(id);
+      resolve("");
+    }, 20000);
+    whisperPending.set(id, (text) => {
+      clearTimeout(timer);
+      resolve(text.trim());
+    });
+    // Copy slice so ownership transfer never mutates caller buffer if reused.
+    const audioCopy = new Float32Array(pcm16k);
+    whisperWorker!.postMessage({ type: "transcribe", id, audio: audioCopy, language }, [
+      audioCopy.buffer,
+    ]);
+  });
+}
+
+function isLocalDevHost(): boolean {
+  if (typeof window === "undefined") return false;
+  const host = window.location.hostname;
+  return host === "localhost" || host === "127.0.0.1";
+}
+
 export type VoiceSessionHandle = {
   stop: (opts?: { discard?: boolean }) => void;
 };
@@ -122,7 +231,8 @@ export type VoiceSessionHandle = {
 export async function startVoiceDictation(opts: {
   lang: DictationLang;
   explicitPref: "auto" | DictationLang;
-  onModeChange?: (mode: "browser" | "local") => void;
+  onModeChange?: (mode: "browser" | "local" | "whisper") => void;
+  onStatusChange?: (statusText: string | null) => void;
   onLevel?: (level: number) => void;
   onLiveTranscript: (text: string) => void;
   onSegmentBreak: () => void;
@@ -141,6 +251,9 @@ export async function startVoiceDictation(opts: {
   let recognition: BrowserSpeechRecognition | null = null;
   let restartTimer: ReturnType<typeof setTimeout> | null = null;
   let watchdogTimer: ReturnType<typeof setTimeout> | null = null;
+  let fallbackActive = false;
+  let fallbackEngine: "local" | "whisper" =
+    isLocalDevHost() && !localDevProbeFailed ? "local" : "whisper";
 
   const cleanupAudioGraph = () => {
     if (levelRaf) {
@@ -196,6 +309,7 @@ export async function startVoiceDictation(opts: {
       const rec = recognition;
       recognition = null;
       rec.onstart = null;
+      rec.onsoundstart = null;
       rec.onresult = null;
       rec.onerror = null;
       rec.onend = null;
@@ -217,37 +331,11 @@ export async function startVoiceDictation(opts: {
     stopped = true;
     cleanupRecognition();
     cleanupAudioGraph();
+    opts.onStatusChange?.(null);
     opts.onStop();
   };
 
-  // 1. Obtain microphone permission + stream up front so hardware/permission errors surface immediately.
-  if (typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      });
-    } catch (err) {
-      const name = err instanceof DOMException ? err.name : "";
-      if (name === "NotFoundError" || name === "DevicesNotFoundError") {
-        opts.onError("no-mic");
-      } else {
-        opts.onError("denied");
-      }
-      stopAll();
-      return { stop: () => undefined };
-    }
-  }
-
-  if (stopped) {
-    cleanupAudioGraph();
-    return { stop: () => undefined };
-  }
-
-  // 2. Attach live mic level meter (and optional local PCM fallback recorder if SpeechRecognition fails).
-  let fallbackActive = false;
-  let nativeStarted = false;
   let speechChunks: Float32Array[] = [];
-  let preWatchdogChunks: Float32Array[] = [];
   let hasVoiceInChunk = false;
   let speechFrameStreak = 0;
   let lastVoiceAt = 0;
@@ -258,23 +346,42 @@ export async function startVoiceDictation(opts: {
   let ambientSum = 0;
   let ambientCount = 0;
   let uploadChain: Promise<void> = Promise.resolve();
+
   const sttLang =
     opts.explicitPref === "auto" ? (opts.lang === "Hindi" ? "Hindi" : "auto") : opts.explicitPref;
+  const whisperLang: "hindi" | "english" =
+    opts.explicitPref === "Hindi" || (opts.explicitPref === "auto" && opts.lang === "Hindi")
+      ? "hindi"
+      : "english";
 
-  const postWavToLocalStt = async (wavBlob: Blob, mode: "interim" | "final"): Promise<string> => {
-    const res = await fetch(`/__duo-stt?lang=${encodeURIComponent(sttLang)}&mode=${mode}`, {
-      method: "POST",
-      headers: { "Content-Type": "audio/wav" },
-      body: wavBlob,
-    });
-    if (res.status === 404) {
-      opts.onError("unsupported");
-      stopAll();
-      return "";
+  const transcribeChunk = async (
+    captured: Float32Array,
+    sampleRate: number,
+    mode: "interim" | "final",
+  ): Promise<string> => {
+    const pcm16k = resampleTo16kFloat32(captured, sampleRate);
+
+    if (fallbackEngine === "local") {
+      try {
+        const res = await fetch(`/__duo-stt?lang=${encodeURIComponent(sttLang)}&mode=${mode}`, {
+          method: "POST",
+          headers: { "Content-Type": "audio/wav" },
+          body: encode16kPcmWav(pcm16k),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as { text?: string };
+          return (data.text ?? "").trim();
+        }
+        // Static build or /__duo-stt missing -> seamlessly fall back to in-browser Whisper.
+        fallbackEngine = "whisper";
+        opts.onModeChange?.("whisper");
+      } catch {
+        fallbackEngine = "whisper";
+        opts.onModeChange?.("whisper");
+      }
     }
-    if (!res.ok) return "";
-    const data = (await res.json()) as { text?: string };
-    return (data.text ?? "").trim();
+
+    return transcribeViaBrowserWhisper(pcm16k, whisperLang);
   };
 
   const triggerInterimSnapshot = () => {
@@ -289,16 +396,15 @@ export async function startVoiceDictation(opts: {
     }
     const captured = concatFloat32(speechChunks);
     const rate = audioCtx.sampleRate;
-    if (captured.length < rate * 0.6) return;
+    if (captured.length < rate * 0.65) return;
 
     const mySeq = utteranceSeq;
     interimInFlight = true;
     lastInterimAt = Date.now();
-    const wavBlob = downsampleTo16kPcmWav(captured, rate);
 
     uploadChain = uploadChain.then(async () => {
       try {
-        const text = await postWavToLocalStt(wavBlob, "interim");
+        const text = await transcribeChunk(captured, rate, "interim");
         if (text && !discarded && !stopped && mySeq === utteranceSeq) {
           opts.onLiveTranscript(text);
         }
@@ -327,13 +433,11 @@ export async function startVoiceDictation(opts: {
     chunkStartAt = Date.now();
     lastInterimAt = 0;
 
-    // Ignore ultra-short clicks (< 280ms)
     if (captured.length < rate * 0.28) return;
-    const wavBlob = downsampleTo16kPcmWav(captured, rate);
 
     uploadChain = uploadChain.then(async () => {
       try {
-        const text = await postWavToLocalStt(wavBlob, "final");
+        const text = await transcribeChunk(captured, rate, "final");
         if (utteranceSeq === expectedSeq) {
           utteranceSeq += 1;
         }
@@ -341,149 +445,217 @@ export async function startVoiceDictation(opts: {
           opts.onFinalChunk(text);
         }
       } catch {
-        // ignore transient network errors on local chunk
+        // ignore transient chunk errors
       }
     });
   };
 
-  if (stream && typeof AudioContext !== "undefined") {
-    try {
-      audioCtx = new AudioContext();
-      if (audioCtx.state === "suspended") {
-        await audioCtx.resume().catch(() => undefined);
-      }
-      sourceNode = audioCtx.createMediaStreamSource(stream);
-      const analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 512;
-      sourceNode.connect(analyser);
-
-      // ScriptProcessor captures raw PCM cleanly across Chromium/Electron without extra worker files.
-      processor = audioCtx.createScriptProcessor(4096, 1, 1);
-      muteGain = audioCtx.createGain();
-      muteGain.gain.value = 0;
-      sourceNode.connect(processor);
-      processor.connect(muteGain);
-      muteGain.connect(audioCtx.destination);
-
-      processor.onaudioprocess = (ev) => {
-        if (stopped) return;
-        const inputData = ev.inputBuffer.getChannelData(0);
-
-        if (!fallbackActive) {
-          if (!nativeStarted) {
-            preWatchdogChunks.push(new Float32Array(inputData));
-            if (preWatchdogChunks.length > 20) preWatchdogChunks.shift();
-          }
-          return;
-        }
-
-        let sumSq = 0;
-        let peakAbs = 0;
-        for (let i = 0; i < inputData.length; i++) {
-          const v = inputData[i];
-          sumSq += v * v;
-          const a = Math.abs(v);
-          if (a > peakAbs) peakAbs = a;
-        }
-        const rms = Math.sqrt(sumSq / inputData.length);
-        const now = Date.now();
-
-        if (ambientCount < 4 && rms < 0.025) {
-          ambientSum += rms;
-          ambientCount += 1;
-        }
-        const ambientRms = ambientCount > 0 ? ambientSum / ambientCount : 0.006;
-        const speechRmsThreshold = Math.max(0.014, ambientRms * 2.2);
-        const isSpeechFrame = rms > speechRmsThreshold && peakAbs > 0.035;
-
-        if (isSpeechFrame) {
-          speechFrameStreak += 1;
-          lastVoiceAt = now;
-          if (speechFrameStreak >= 1) {
-            hasVoiceInChunk = true;
-          }
-        } else {
-          speechFrameStreak = 0;
-        }
-
-        if (hasVoiceInChunk || speechChunks.length < 4) {
-          speechChunks.push(new Float32Array(inputData));
-        }
-
-        const elapsed = now - chunkStartAt;
-        const silenceGap = now - lastVoiceAt;
-        if (hasVoiceInChunk && ((silenceGap >= 1100 && elapsed >= 1200) || elapsed >= 9000)) {
-          flushFallbackChunk();
-        } else if (
-          hasVoiceInChunk &&
-          !interimInFlight &&
-          now - lastInterimAt >= 550 &&
-          elapsed >= 500
-        ) {
-          triggerInterimSnapshot();
-        } else if (!hasVoiceInChunk && speechChunks.length > 6) {
-          // Keep only a tiny pre-roll (~250ms) so opening syllables are not clipped
-          speechChunks = speechChunks.slice(-3);
-          chunkStartAt = now;
-        }
-      };
-
-      const meterBuf = new Uint8Array(analyser.fftSize);
-      const updateMeter = () => {
-        if (stopped) return;
-        analyser.getByteTimeDomainData(meterBuf);
-        let peak = 0;
-        for (let i = 0; i < meterBuf.length; i++) {
-          const amp = Math.abs(meterBuf[i] - 128);
-          if (amp > peak) peak = amp;
-        }
-        opts.onLevel?.(Math.min(100, Math.round((peak / 48) * 100)));
-        levelRaf = requestAnimationFrame(updateMeter);
-      };
-      levelRaf = requestAnimationFrame(updateMeter);
-    } catch {
-      // Audio meter/fallback optional if AudioContext is unavailable
+  const attachAudioStream = async (captureForFallback: boolean): Promise<boolean> => {
+    if (stopped) return false;
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      return false;
     }
-  }
+    if (!stream) {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        });
+      } catch (err) {
+        if (captureForFallback) {
+          const name = err instanceof DOMException ? err.name : "";
+          opts.onError(
+            name === "NotFoundError" || name === "DevicesNotFoundError" ? "no-mic" : "denied",
+          );
+          stopAll();
+        }
+        return false;
+      }
+    }
 
-  const activateLocalFallback = () => {
+    if (stopped) {
+      cleanupAudioGraph();
+      return false;
+    }
+
+    if (!audioCtx && typeof AudioContext !== "undefined") {
+      try {
+        audioCtx = new AudioContext();
+        if (audioCtx.state === "suspended") {
+          await audioCtx.resume().catch(() => undefined);
+        }
+        sourceNode = audioCtx.createMediaStreamSource(stream);
+        const analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 512;
+        sourceNode.connect(analyser);
+
+        if (captureForFallback) {
+          processor = audioCtx.createScriptProcessor(4096, 1, 1);
+          muteGain = audioCtx.createGain();
+          muteGain.gain.value = 0;
+          sourceNode.connect(processor);
+          processor.connect(muteGain);
+          muteGain.connect(audioCtx.destination);
+
+          processor.onaudioprocess = (ev) => {
+            if (stopped || !fallbackActive) return;
+            const inputData = ev.inputBuffer.getChannelData(0);
+
+            let sumSq = 0;
+            let peakAbs = 0;
+            for (let i = 0; i < inputData.length; i++) {
+              const v = inputData[i];
+              sumSq += v * v;
+              const a = Math.abs(v);
+              if (a > peakAbs) peakAbs = a;
+            }
+            const rms = Math.sqrt(sumSq / inputData.length);
+            const now = Date.now();
+
+            if (ambientCount < 4 && rms < 0.025) {
+              ambientSum += rms;
+              ambientCount += 1;
+            }
+            const ambientRms = ambientCount > 0 ? ambientSum / ambientCount : 0.006;
+            const speechRmsThreshold = Math.max(0.012, ambientRms * 2.0);
+            const isSpeechFrame = rms > speechRmsThreshold && peakAbs > 0.03;
+
+            if (isSpeechFrame) {
+              speechFrameStreak += 1;
+              lastVoiceAt = now;
+              if (speechFrameStreak >= 1) {
+                hasVoiceInChunk = true;
+              }
+            } else {
+              speechFrameStreak = 0;
+            }
+
+            if (hasVoiceInChunk || speechChunks.length < 4) {
+              speechChunks.push(new Float32Array(inputData));
+            }
+
+            const elapsed = now - chunkStartAt;
+            const silenceGap = now - lastVoiceAt;
+            if (hasVoiceInChunk && ((silenceGap >= 1000 && elapsed >= 1050) || elapsed >= 8500)) {
+              flushFallbackChunk();
+            } else if (
+              hasVoiceInChunk &&
+              !interimInFlight &&
+              whisperReady &&
+              now - lastInterimAt >= 900 &&
+              elapsed >= 750
+            ) {
+              triggerInterimSnapshot();
+            } else if (!hasVoiceInChunk && speechChunks.length > 6) {
+              speechChunks = speechChunks.slice(-3);
+              chunkStartAt = now;
+            }
+          };
+        }
+
+        const meterBuf = new Uint8Array(analyser.fftSize);
+        const updateMeter = () => {
+          if (stopped) return;
+          analyser.getByteTimeDomainData(meterBuf);
+          let peak = 0;
+          for (let i = 0; i < meterBuf.length; i++) {
+            const amp = Math.abs(meterBuf[i] - 128);
+            if (amp > peak) peak = amp;
+          }
+          opts.onLevel?.(Math.min(100, Math.round((peak / 48) * 100)));
+          levelRaf = requestAnimationFrame(updateMeter);
+        };
+        levelRaf = requestAnimationFrame(updateMeter);
+      } catch {
+        // AudioContext optional
+      }
+    }
+    return true;
+  };
+
+  const activateAudioFallback = async (reason?: "network-or-unsupported") => {
     if (stopped || fallbackActive) return;
     cleanupRecognition();
-    if (!processor) {
-      opts.onError("unsupported");
-      stopAll();
-      return;
-    }
-    try {
-      window.sessionStorage?.setItem("duo_stt_preferred_mode", "local");
-    } catch {
-      // ignore storage errors
-    }
     fallbackActive = true;
-    speechChunks = preWatchdogChunks.length ? [...preWatchdogChunks] : [];
-    preWatchdogChunks = [];
-    // If pre-watchdog chunks already contain speech, mark voice active so nothing spoken early is dropped
-    hasVoiceInChunk = speechChunks.some((chunk) => {
-      let sq = 0;
-      for (let i = 0; i < chunk.length; i++) sq += chunk[i] * chunk[i];
-      return Math.sqrt(sq / chunk.length) > 0.014;
-    });
+
+    if (reason === "network-or-unsupported") {
+      try {
+        window.sessionStorage?.setItem("duo_stt_native_broken", "1");
+      } catch {
+        // ignore storage errors
+      }
+    }
+
+    const ok = await attachAudioStream(true);
+    if (!ok || stopped) return;
+
     lastVoiceAt = Date.now();
     chunkStartAt = Date.now();
     lastInterimAt = 0;
-    opts.onModeChange?.("local");
+
+    if (fallbackEngine === "local") {
+      // Probe /__duo-stt once on localhost so vite preview doesn't stall before switching to Whisper.
+      try {
+        const probe = await fetch(`/__duo-stt?lang=auto&mode=probe`, {
+          method: "POST",
+          headers: { "Content-Type": "audio/wav" },
+          body: new Blob([], { type: "audio/wav" }),
+        });
+        if (probe.status === 404) {
+          localDevProbeFailed = true;
+          fallbackEngine = "whisper";
+        }
+      } catch {
+        localDevProbeFailed = true;
+        fallbackEngine = "whisper";
+      }
+    }
+
+    if (stopped) return;
+    opts.onModeChange?.(fallbackEngine);
+
+    if (fallbackEngine === "whisper" && !whisperReady) {
+      const prefix =
+        opts.lang === "Hindi"
+          ? "वॉइस मॉडल लोड हो रहा है…"
+          : opts.lang === "Hinglish"
+            ? "Voice model load ho raha hai…"
+            : "Loading voice model…";
+      opts.onStatusChange?.(`${prefix} (first time)`);
+      const onProgress = (pct: number) => {
+        if (!stopped && fallbackActive && !whisperReady) {
+          opts.onStatusChange?.(`${prefix} ${pct}%`);
+        }
+      };
+      try {
+        await ensureWhisperWorker(onProgress);
+        whisperProgressListeners.delete(onProgress);
+        if (!stopped) {
+          opts.onStatusChange?.(null);
+          // Transcribe any words spoken while model finished downloading!
+          if (hasVoiceInChunk) {
+            triggerInterimSnapshot();
+          }
+        }
+      } catch {
+        whisperProgressListeners.delete(onProgress);
+        if (!stopped) {
+          opts.onError("unsupported");
+          stopAll();
+        }
+      }
+    }
   };
 
-  // 3. Try native Web Speech API first unless this browser session already fell back to local Whisper.
-  let cachedLocalMode = false;
+  let nativeBrokenInSession = false;
   try {
-    cachedLocalMode = window.sessionStorage?.getItem("duo_stt_preferred_mode") === "local";
+    nativeBrokenInSession = window.sessionStorage?.getItem("duo_stt_native_broken") === "1";
   } catch {
     // ignore
   }
-  const SpeechCtor = cachedLocalMode ? null : getSpeechRecognitionCtor();
+
+  const SpeechCtor = nativeBrokenInSession ? null : getSpeechRecognitionCtor();
   if (!SpeechCtor) {
-    activateLocalFallback();
+    void activateAudioFallback();
     return {
       stop: (stopOpts) => {
         if (fallbackActive && !stopOpts?.discard) flushFallbackChunk();
@@ -517,26 +689,35 @@ export async function startVoiceDictation(opts: {
     if (watchdogTimer) clearTimeout(watchdogTimer);
     watchdogTimer = setTimeout(() => {
       if (!didStart && !stopped && !fallbackActive) {
-        // Electron/WebView/Chromium without Google Speech key never fires onstart.
-        activateLocalFallback();
+        void activateAudioFallback("network-or-unsupported");
       }
-    }, 500);
+    }, 2200);
 
     rec.onstart = () => {
       didStart = true;
-      nativeStarted = true;
-      preWatchdogChunks = [];
       if (watchdogTimer) {
         clearTimeout(watchdogTimer);
         watchdogTimer = null;
       }
       opts.onModeChange?.("browser");
+      opts.onStatusChange?.(null);
+      // Attach visual level meter passively after SpeechRecognition owns the mic cleanly.
+      void attachAudioStream(false);
+    };
+
+    rec.onsoundstart = () => {
+      if (!audioCtx && !stopped) {
+        opts.onLevel?.(55);
+      }
     };
 
     rec.onresult = (event) => {
       if (stopped || fallbackActive) return;
       hadResultThisSession = true;
       consecutiveEmptyEnds = 0;
+      if (!audioCtx) {
+        opts.onLevel?.(72);
+      }
       const parts: string[] = [];
       for (let i = 0; i < event.results.length; i++) {
         const resItem = event.results[i];
@@ -563,12 +744,7 @@ export async function startVoiceDictation(opts: {
         watchdogTimer = null;
       }
       if (event.error === "not-allowed" || event.error === "service-not-allowed") {
-        if (stream && processor) {
-          activateLocalFallback();
-        } else {
-          opts.onError("denied");
-          stopAll();
-        }
+        void activateAudioFallback("network-or-unsupported");
         return;
       }
       if (event.error === "audio-capture") {
@@ -576,8 +752,13 @@ export async function startVoiceDictation(opts: {
         stopAll();
         return;
       }
-      if (event.error === "network" || event.error === "language-not-supported" || !didStart) {
-        activateLocalFallback();
+      if (
+        event.error === "network" ||
+        event.error === "language-not-supported" ||
+        event.error === "aborted" ||
+        !didStart
+      ) {
+        void activateAudioFallback("network-or-unsupported");
       }
     };
 
@@ -588,7 +769,7 @@ export async function startVoiceDictation(opts: {
       }
       if (stopped || fallbackActive) return;
       if (!didStart) {
-        activateLocalFallback();
+        void activateAudioFallback("network-or-unsupported");
         return;
       }
       if (hadResultThisSession) {
@@ -596,7 +777,7 @@ export async function startVoiceDictation(opts: {
       } else {
         consecutiveEmptyEnds += 1;
       }
-      if (consecutiveEmptyEnds >= 4) {
+      if (consecutiveEmptyEnds >= 6) {
         stopAll();
         return;
       }
@@ -605,19 +786,20 @@ export async function startVoiceDictation(opts: {
           try {
             startNativeSession();
           } catch {
-            activateLocalFallback();
+            void activateAudioFallback("network-or-unsupported");
           }
         }
-      }, 250);
+      }, 200);
     };
 
     try {
       rec.start();
     } catch {
-      activateLocalFallback();
+      void activateAudioFallback("network-or-unsupported");
     }
   };
 
+  // Start synchronously inside the click handler so Web Speech retains user-gesture activation.
   startNativeSession();
 
   return {

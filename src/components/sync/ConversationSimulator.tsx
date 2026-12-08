@@ -250,6 +250,7 @@ export function ConversationSimulator({ onLogPractice, onToast }: ConversationSi
   const [hasLoggedPractice, setHasLoggedPractice] = useState(false);
   const [listeningTarget, setListeningTarget] = useState<VoiceTarget | null>(null);
   const [micLevel, setMicLevel] = useState(0);
+  const [voiceStatusText, setVoiceStatusText] = useState<string | null>(null);
 
   const endRef = useRef<HTMLDivElement>(null);
   const replyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -272,6 +273,7 @@ export function ConversationSimulator({ onLogPractice, onToast }: ConversationSi
     }
     setListeningTarget(null);
     setMicLevel(0);
+    setVoiceStatusText(null);
     const session = voiceSessionRef.current;
     voiceSessionRef.current = null;
     session?.stop({ discard });
@@ -356,6 +358,9 @@ export function ConversationSimulator({ onLogPractice, onToast }: ConversationSi
     void startVoiceDictation({
       lang: activeLang,
       explicitPref: languagePref,
+      onStatusChange: (status) => {
+        if (listeningTargetRef.current === target) setVoiceStatusText(status);
+      },
       onLevel: (lvl) => {
         if (listeningTargetRef.current === target) setMicLevel(lvl);
       },
@@ -370,6 +375,7 @@ export function ConversationSimulator({ onLogPractice, onToast }: ConversationSi
         sessionState.latest = "";
       },
       onFinalChunk: (chunkText) => {
+        if (sessionStateRef.current?.id !== sessionState.id) return;
         const nextBase = joinSpokenText(sessionState.base, chunkText);
         sessionState.base = nextBase;
         sessionState.latest = "";
@@ -389,6 +395,7 @@ export function ConversationSimulator({ onLogPractice, onToast }: ConversationSi
           listeningTargetRef.current = null;
           setListeningTarget(null);
           setMicLevel(0);
+          setVoiceStatusText(null);
           voiceSessionRef.current = null;
         }
       },
@@ -674,7 +681,7 @@ export function ConversationSimulator({ onLogPractice, onToast }: ConversationSi
             </button>
           </div>
           {listeningTarget === "question" && (
-            <VoiceListeningStatus text={labels.micListening} level={micLevel} />
+            <VoiceListeningStatus text={voiceStatusText ?? labels.micListening} level={micLevel} />
           )}
         </div>
       )}
@@ -789,7 +796,7 @@ export function ConversationSimulator({ onLogPractice, onToast }: ConversationSi
             </button>
           </div>
           {listeningTarget === "reply" && (
-            <VoiceListeningStatus text={labels.micListening} level={micLevel} />
+            <VoiceListeningStatus text={voiceStatusText ?? labels.micListening} level={micLevel} />
           )}
         </div>
       </div>
