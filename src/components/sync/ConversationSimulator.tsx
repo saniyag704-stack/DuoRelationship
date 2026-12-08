@@ -31,6 +31,7 @@ import {
 import {
   joinSpokenText,
   startVoiceDictation,
+  warmUpVoiceDictation,
   type VoiceSessionHandle,
 } from "@/lib/voice-dictation";
 
@@ -280,7 +281,9 @@ export function ConversationSimulator({ onLogPractice, onToast }: ConversationSi
   };
 
   useEffect(() => {
+    const warmTimer = setTimeout(() => warmUpVoiceDictation(), 1200);
     return () => {
+      clearTimeout(warmTimer);
       if (replyTimerRef.current) clearTimeout(replyTimerRef.current);
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
       stopVoiceDictation(true);

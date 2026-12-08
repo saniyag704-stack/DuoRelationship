@@ -197,6 +197,8 @@ function ensureWhisperWorker(onProgress?: (progress: number) => void): Promise<v
 async function transcribeViaBrowserWhisper(
   pcm16k: Float32Array,
   languagePref: "auto" | DictationLang,
+  utteranceId: number,
+  isInterim: boolean,
 ): Promise<string> {
   await ensureWhisperWorker();
   if (!whisperWorker) return "";
@@ -212,9 +214,10 @@ async function transcribeViaBrowserWhisper(
     });
     // Copy slice so ownership transfer never mutates caller buffer if reused.
     const audioCopy = new Float32Array(pcm16k);
-    whisperWorker!.postMessage({ type: "transcribe", id, audio: audioCopy, languagePref }, [
-      audioCopy.buffer,
-    ]);
+    whisperWorker!.postMessage(
+      { type: "transcribe", id, utteranceId, isInterim, audio: audioCopy, languagePref },
+      [audioCopy.buffer],
+    );
   });
 }
 
@@ -222,6 +225,30 @@ function isLocalDevHost(): boolean {
   if (typeof window === "undefined") return false;
   const host = window.location.hostname;
   return host === "localhost" || host === "127.0.0.1";
+}
+
+function isNonGoogleSpeechEnv(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent;
+  return /Electron|Antigravity|Firefox|Brave|HeadlessChrome/i.test(ua);
+}
+
+/**
+ * Quietly pre-warms the offline voice model in environments where native Web Speech isn't available
+ * so tapping the Simulator microphone starts transcribing immediately.
+ */
+export function warmUpVoiceDictation(): void {
+  if (typeof window === "undefined") return;
+  let brokenFlag = false;
+  try {
+    brokenFlag = window.sessionStorage?.getItem("duo_stt_native_broken") === "1";
+  } catch {
+    // ignore storage access errors
+  }
+  const hasNative = Boolean(getSpeechRecognitionCtor());
+  if ((!hasNative || brokenFlag || isNonGoogleSpeechEnv()) && !isLocalDevHost()) {
+    void ensureWhisperWorker().catch(() => undefined);
+  }
 }
 
 export type VoiceSessionHandle = {
@@ -355,6 +382,7 @@ export async function startVoiceDictation(opts: {
     captured: Float32Array,
     sampleRate: number,
     mode: "interim" | "final",
+    utteranceId: number,
   ): Promise<string> => {
     const pcm16k = resampleTo16kFloat32(captured, sampleRate);
 
@@ -378,7 +406,7 @@ export async function startVoiceDictation(opts: {
       }
     }
 
-    return transcribeViaBrowserWhisper(pcm16k, whisperPref);
+    return transcribeViaBrowserWhisper(pcm16k, whisperPref, utteranceId, mode === "interim");
   };
 
   const triggerInterimSnapshot = () => {
@@ -393,7 +421,7 @@ export async function startVoiceDictation(opts: {
     }
     const captured = concatFloat32(speechChunks);
     const rate = audioCtx.sampleRate;
-    if (captured.length < rate * 0.65) return;
+    if (captured.length < rate * 0.4) return;
 
     const mySeq = utteranceSeq;
     interimInFlight = true;
@@ -401,7 +429,7 @@ export async function startVoiceDictation(opts: {
 
     uploadChain = uploadChain.then(async () => {
       try {
-        const text = await transcribeChunk(captured, rate, "interim");
+        const text = await transcribeChunk(captured, rate, "interim", mySeq);
         if (text && !discarded && !stopped && mySeq === utteranceSeq) {
           opts.onLiveTranscript(text);
         }
@@ -430,11 +458,11 @@ export async function startVoiceDictation(opts: {
     chunkStartAt = Date.now();
     lastInterimAt = 0;
 
-    if (captured.length < rate * 0.28) return;
+    if (captured.length < rate * 0.25) return;
 
     uploadChain = uploadChain.then(async () => {
       try {
-        const text = await transcribeChunk(captured, rate, "final");
+        const text = await transcribeChunk(captured, rate, "final", expectedSeq);
         if (utteranceSeq === expectedSeq) {
           utteranceSeq += 1;
         }
@@ -486,7 +514,7 @@ export async function startVoiceDictation(opts: {
         sourceNode.connect(analyser);
 
         if (captureForFallback) {
-          processor = audioCtx.createScriptProcessor(4096, 1, 1);
+          processor = audioCtx.createScriptProcessor(2048, 1, 1);
           muteGain = audioCtx.createGain();
           muteGain.gain.value = 0;
           sourceNode.connect(processor);
@@ -526,24 +554,24 @@ export async function startVoiceDictation(opts: {
               speechFrameStreak = 0;
             }
 
-            if (hasVoiceInChunk || speechChunks.length < 4) {
+            if (hasVoiceInChunk || speechChunks.length < 6) {
               speechChunks.push(new Float32Array(inputData));
             }
 
             const elapsed = now - chunkStartAt;
             const silenceGap = now - lastVoiceAt;
-            if (hasVoiceInChunk && ((silenceGap >= 750 && elapsed >= 850) || elapsed >= 8500)) {
+            if (hasVoiceInChunk && ((silenceGap >= 600 && elapsed >= 650) || elapsed >= 8500)) {
               flushFallbackChunk();
             } else if (
               hasVoiceInChunk &&
               !interimInFlight &&
               whisperReady &&
-              now - lastInterimAt >= 1200 &&
-              elapsed >= 750
+              now - lastInterimAt >= 650 &&
+              elapsed >= 450
             ) {
               triggerInterimSnapshot();
-            } else if (!hasVoiceInChunk && speechChunks.length > 6) {
-              speechChunks = speechChunks.slice(-4);
+            } else if (!hasVoiceInChunk && speechChunks.length > 8) {
+              speechChunks = speechChunks.slice(-5);
               chunkStartAt = now;
             }
           };
@@ -688,7 +716,23 @@ export async function startVoiceDictation(opts: {
       if (!didStart && !stopped && !fallbackActive) {
         void activateAudioFallback("network-or-unsupported");
       }
-    }, 1100);
+    }, 750);
+    if (typeof navigator !== "undefined" && navigator.permissions?.query) {
+      void navigator.permissions
+        .query({ name: "microphone" as PermissionName })
+        .then((perm) => {
+          if (perm.state === "prompt" && !didStart && !stopped && !fallbackActive) {
+            // Give real mobile users enough time to tap "Allow microphone" cleanly.
+            if (watchdogTimer) clearTimeout(watchdogTimer);
+            watchdogTimer = setTimeout(() => {
+              if (!didStart && !stopped && !fallbackActive) {
+                void activateAudioFallback("network-or-unsupported");
+              }
+            }, 4500);
+          }
+        })
+        .catch(() => undefined);
+    }
 
     rec.onstart = () => {
       didStart = true;

@@ -24,13 +24,14 @@ type LoadMessage = {
 type TranscribeMessage = {
   type: "transcribe";
   id: number;
+  utteranceId?: number;
+  isInterim?: boolean;
   audio: Float32Array;
   languagePref?: LangPref;
 };
 
 type WorkerRequest = LoadMessage | TranscribeMessage;
 
-// whisper-base (q8, ~73MB cached once) loads reliably in browser WASM and supports English + Hinglish/Hindi without translating speech into English.
 const MODEL_ID = "Xenova/whisper-base";
 
 const HALLUCINATION_PATTERNS = [
@@ -50,6 +51,7 @@ const workerScope = self as unknown as {
 
 let asrPromise: Promise<AutomaticSpeechRecognitionPipeline> | null = null;
 let cachedHiSuppressTokens: number[] | null = null;
+const utteranceLangCache = new Map<number, "english" | "hindi">();
 
 function isAllowedTranscriptChar(ch: string): boolean {
   const cp = ch.codePointAt(0);
@@ -62,7 +64,10 @@ function isAllowedTranscriptChar(ch: string): boolean {
 function sanitizeTranscript(raw: string): string {
   const withoutTags = raw.replace(/\[[^\]]*\]/g, " ").replace(/\([^)]*\)/g, " ");
   const filtered = Array.from(withoutTags).filter(isAllowedTranscriptChar).join("");
-  const cleaned = filtered.replace(/\s+/g, " ").trim();
+  const cleaned = filtered
+    .replace(/^\.{2,}\s*/, "")
+    .replace(/\s+/g, " ")
+    .trim();
   if (!cleaned) return "";
   for (const pat of HALLUCINATION_PATTERNS) {
     if (pat.test(cleaned)) return "";
@@ -143,15 +148,20 @@ async function getPipeline(): Promise<AutomaticSpeechRecognitionPipeline> {
   return asrPromise;
 }
 
-async function resolveWhisperLanguage(
+async function resolveLanguage(
   transcriber: AutomaticSpeechRecognitionPipeline,
   audio: Float32Array,
   pref: LangPref,
+  utteranceId?: number,
 ): Promise<"english" | "hindi"> {
   if (pref === "English") return "english";
   if (pref === "Hindi") return "hindi";
 
-  // Auto-detect spoken language per clip for "auto" & "Hinglish" (Hindi-English mix)
+  // Reuse language decision across interim/final snapshots of the same utterance to avoid double-encoding.
+  if (typeof utteranceId === "number" && utteranceLangCache.has(utteranceId)) {
+    return utteranceLangCache.get(utteranceId)!;
+  }
+
   try {
     const inputs = await (
       transcriber.processor as unknown as (a: Float32Array) => Promise<Record<string, unknown>>
@@ -182,10 +192,18 @@ async function resolveWhisperLanguage(
         logits[langMap["<|ur|>"]] ?? -Infinity,
       );
       const hiBias = pref === "Hinglish" ? 1.0 : 0;
-      return hiScore + hiBias >= enScore ? "hindi" : "english";
+      const lang: "english" | "hindi" = hiScore + hiBias >= enScore ? "hindi" : "english";
+      if (typeof utteranceId === "number") {
+        utteranceLangCache.set(utteranceId, lang);
+        if (utteranceLangCache.size > 16) {
+          const oldest = utteranceLangCache.keys().next().value;
+          if (oldest !== undefined) utteranceLangCache.delete(oldest);
+        }
+      }
+      return lang;
     }
   } catch {
-    // Fall back safely if direct forward probe is unavailable
+    // Fall back safely
   }
   return pref === "Hinglish" ? "hindi" : "english";
 }
@@ -210,17 +228,28 @@ workerScope.addEventListener("message", async (ev: MessageEvent<WorkerRequest>) 
   if (msg.type === "transcribe") {
     try {
       const transcriber = await getPipeline();
-      const lang = await resolveWhisperLanguage(transcriber, msg.audio, msg.languagePref ?? "auto");
+      const lang = await resolveLanguage(
+        transcriber,
+        msg.audio,
+        msg.languagePref ?? "auto",
+        msg.utteranceId,
+      );
       const suppressTokens = lang === "hindi" ? getHiSuppressTokens(transcriber) : undefined;
       const output = await transcriber(msg.audio, {
         language: lang,
         task: "transcribe",
         return_timestamps: false,
+        max_new_tokens: msg.isInterim ? 42 : 96,
         ...(suppressTokens ? { suppress_tokens: suppressTokens } : {}),
       });
       const rawText = Array.isArray(output)
         ? output.map((item) => item.text ?? "").join(" ")
         : (output?.text ?? "");
+
+      if (!msg.isInterim && typeof msg.utteranceId === "number") {
+        utteranceLangCache.delete(msg.utteranceId);
+      }
+
       workerScope.postMessage({
         type: "result",
         id: msg.id,
