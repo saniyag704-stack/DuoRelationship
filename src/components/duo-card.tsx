@@ -567,7 +567,11 @@ export function DuoCard({ message, onLinkReady }: Props) {
             <div className="min-w-0 flex-1">
               <p className="text-xs font-medium text-foreground truncate">{shareSummary}</p>
               <p className="text-[10px] text-muted-foreground truncate">
-                {link.split("?")[0]?.replace(/^https?:\/\//, "").replace(/\/+$/, "")}/...
+                {link
+                  .split("?")[0]
+                  ?.replace(/^https?:\/\//, "")
+                  .replace(/\/+$/, "")}
+                /...
               </p>
             </div>
             <button
@@ -660,7 +664,11 @@ export function DuoCard({ message, onLinkReady }: Props) {
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-medium text-foreground truncate">{shareSummary}</p>
                 <p className="text-[10px] text-muted-foreground truncate">
-                  {link.split("?")[0]?.replace(/^https?:\/\//, "").replace(/\/+$/, "")}/...
+                  {link
+                    .split("?")[0]
+                    ?.replace(/^https?:\/\//, "")
+                    .replace(/\/+$/, "")}
+                  /...
                 </p>
               </div>
             </div>
