@@ -987,6 +987,12 @@ function buildMistakeBreakdown(
   let primaryGap: "mostly_partner" | "mostly_you" | "both_contributed" | "unclear_context";
   if (!hasClearSpeakers) {
     primaryGap = "unclear_context";
+  } else if (
+    partnerScore >= 2 &&
+    youScore >= 2 &&
+    Math.max(partnerScore, youScore) < Math.min(partnerScore, youScore) * 2.5
+  ) {
+    primaryGap = "both_contributed";
   } else if (partnerScore > youScore + 1) {
     primaryGap = "mostly_partner";
   } else if (youScore > partnerScore + 1) {
