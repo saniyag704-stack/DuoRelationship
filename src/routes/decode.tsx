@@ -45,7 +45,7 @@ export const Route = createFileRoute("/decode")({
       {
         name: "description",
         content:
-          "Paste any chat or upload 1 or more chat screenshots for English/Hindi text extraction and an honest, practical couple communication & accountability read.",
+          "Analyze couple conversations or chat screenshots for English and Hindi text extraction and an honest communication read.",
       },
       { property: "og:title", content: "Decode the Subtext — DUO" },
       {
@@ -757,14 +757,14 @@ function Decode() {
       <div className="mt-2">
         <div className="inline-flex items-center gap-2 rounded-full border border-gold/25 bg-gold/10 px-3 py-1 text-xs font-medium text-gold">
           <span aria-hidden>💬</span>
-          <span>Couple Chat Decoder · Multi-Screenshot Analysis</span>
+          <span>Couple Chat Decoder</span>
         </div>
         <h1 className="mt-3 text-2xl font-display font-light tracking-wide">
           Understand Your Chat Vibe <span aria-hidden>🫶</span>
         </h1>
         <p className="text-sm text-muted-foreground mt-1.5">
-          Paste any chat or upload 1, 2, 3, or more screenshots together — DUO reads the full
-          thread, pinpoints where tension started, and gives an honest, practical next reply.
+          Share your conversation or chat screenshots for an honest emotional read and a thoughtful
+          next reply.
         </p>
       </div>
 
@@ -895,7 +895,7 @@ function Decode() {
             setAnalysisError(null);
           }}
           rows={screenshots.length > 1 ? 7 : 5}
-          placeholder="Paste the messages here, or upload 1, 2, 3+ chat screenshots together to extract and decode the full conversation…"
+          placeholder="Paste your conversation here, or upload chat screenshots below…"
           className="w-full bg-transparent resize-none text-[15px] leading-relaxed text-foreground placeholder:text-muted-foreground/60 focus:outline-none"
         />
         <div className="mt-3 pt-3 border-t border-white/5 flex items-center justify-between gap-3">
@@ -906,7 +906,7 @@ function Decode() {
               className="flex items-center gap-2 text-xs text-muted-foreground hover:text-gold active:scale-95 transition touch-manipulation"
             >
               <ImageUp size={14} />
-              {screenshots.length > 0 ? "Add More Screenshots" : "Upload Screenshots (1 or more)"}
+              {screenshots.length > 0 ? "Add More Screenshots" : "Upload Screenshots"}
             </button>
             <button
               type="button"
@@ -927,10 +927,6 @@ function Decode() {
           </div>
           <span className="text-[10px] text-muted-foreground/70 shrink-0">{text.length} chars</span>
         </div>
-        <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
-          You can select multiple screenshots at once or add them one after another in order (#1,
-          #2, #3...). Review the combined transcript before decoding.
-        </p>
       </div>
 
       {ocrError && (
