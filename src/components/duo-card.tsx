@@ -857,10 +857,17 @@ export function PartnerView({
   }, []);
 
   const startAmbientFallback = async (silent?: boolean) => {
+    if (engineRef.current) return;
+    try {
+      htmlAudioRef.current?.pause();
+    } catch {
+      /* noop */
+    }
     try {
       const eng = createAmbient(track.kind === "preset" ? track.freqs : [220, 261.63, 329.63]);
       if (eng.ctx.state === "suspended") await eng.ctx.resume();
       engineRef.current = eng;
+      setPlaying(true);
       if (!silent) toast.message("Playing an ambient version instead ✨");
     } catch {
       /* noop */
@@ -873,7 +880,12 @@ export function PartnerView({
 
     audio.muted = false;
     audio.volume = 0.85;
-    await audio.play();
+    await Promise.race([
+      audio.play(),
+      new Promise<never>((_, reject) => {
+        window.setTimeout(() => reject(new Error("audio load timeout")), 5500);
+      }),
+    ]);
   };
 
   const enter = async () => {
@@ -881,10 +893,15 @@ export function PartnerView({
     try {
       await playAudioEl();
       setPlaying(true);
+      window.setTimeout(() => {
+        const a = htmlAudioRef.current;
+        if (a && !engineRef.current && (a.error || a.readyState === 0)) {
+          void startAmbientFallback(true);
+        }
+      }, 5500);
     } catch {
       setPlaying(false);
       await startAmbientFallback(track.kind === "preset");
-      setPlaying(true);
     }
   };
 
@@ -934,6 +951,11 @@ export function PartnerView({
         preload="auto"
         loop
         playsInline
+        onError={() => {
+          if (entered && !engineRef.current) {
+            void startAmbientFallback(true);
+          }
+        }}
         className="hidden"
       />
 

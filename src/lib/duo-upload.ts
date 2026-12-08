@@ -99,21 +99,62 @@ function compactWebpToToken(rawBase64: string): string {
   return `w:${toBase64Url(rawBase64)}`;
 }
 
-function renderDataUrlFromBitmap(
-  bitmap: ImageBitmap,
+type DrawableSource = {
+  image: CanvasImageSource;
+  width: number;
+  height: number;
+  cleanup: () => void;
+};
+
+async function loadDrawableImage(file: File): Promise<DrawableSource> {
+  if (typeof createImageBitmap === "function") {
+    try {
+      const bitmap = await createImageBitmap(file);
+      return {
+        image: bitmap,
+        width: bitmap.width,
+        height: bitmap.height,
+        cleanup: () => bitmap.close?.(),
+      };
+    } catch {
+      /* fallback to HTMLImageElement below */
+    }
+  }
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("Image decode failed"));
+      el.src = objectUrl;
+    });
+    return {
+      image: img,
+      width: img.naturalWidth || img.width,
+      height: img.naturalHeight || img.height,
+      cleanup: () => URL.revokeObjectURL(objectUrl),
+    };
+  } catch (err) {
+    URL.revokeObjectURL(objectUrl);
+    throw err;
+  }
+}
+
+function renderDataUrlFromSource(
+  source: DrawableSource,
   maxEdge: number,
   mimeType: "image/webp" | "image/jpeg",
   quality: number,
 ): string | null {
-  const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
-  const width = Math.max(1, Math.round(bitmap.width * scale));
-  const height = Math.max(1, Math.round(bitmap.height * scale));
+  const scale = Math.min(1, maxEdge / Math.max(source.width, source.height));
+  const width = Math.max(1, Math.round(source.width * scale));
+  const height = Math.max(1, Math.round(source.height * scale));
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
-  ctx.drawImage(bitmap, 0, 0, width, height);
+  ctx.drawImage(source.image, 0, 0, width, height);
   const url = canvas.toDataURL(mimeType, quality);
   return url.startsWith(`data:${mimeType};base64,`) ? url : null;
 }
@@ -153,17 +194,17 @@ export async function encodeGalleryImagesForLink(files: File[]): Promise<string[
 
   for (const file of files.slice(0, 6)) {
     if (!file.type.startsWith("image/")) continue;
-    let bitmap: ImageBitmap | null = null;
+    let source: DrawableSource | null = null;
     try {
-      bitmap = await createImageBitmap(file);
+      source = await loadDrawableImage(file);
       let bestToken: string | null = null;
 
       for (const [edge, quality] of steps) {
-        const webpUrl = renderDataUrlFromBitmap(bitmap, edge, "image/webp", quality);
+        const webpUrl = renderDataUrlFromSource(source, edge, "image/webp", quality);
         const token = webpUrl
           ? compactWebpToToken(webpUrl.split(",")[1] ?? "")
           : (() => {
-              const jpegUrl = renderDataUrlFromBitmap(bitmap, edge, "image/jpeg", quality);
+              const jpegUrl = renderDataUrlFromSource(source, edge, "image/jpeg", quality);
               if (!jpegUrl) return null;
               return `j:${toBase64Url(jpegUrl.split(",")[1] ?? "")}`;
             })();
@@ -182,7 +223,7 @@ export async function encodeGalleryImagesForLink(files: File[]): Promise<string[
     } catch (error) {
       console.warn("Could not encode gallery photo for link", error);
     } finally {
-      bitmap?.close?.();
+      source?.cleanup();
     }
   }
 
