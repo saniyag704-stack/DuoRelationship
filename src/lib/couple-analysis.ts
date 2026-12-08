@@ -867,7 +867,7 @@ function inspectTurnBehaviors(turn: SpeakerTurn): TurnFinding {
     severity += 2;
   }
   if (
-    /\b(busy\s*th[aei]?|kaam\s*mein|urgent\s*kaam|time\s*nahi|overreact|chill|itna\s*kya|kuch\s*nahi|faltu|drama\s*mat|abhi\s*dekha|chhoti\s*baat|samjho\s*na)\b|(व्यस्त|जरूरी\s*काम|वक़्त\s*नहीं|ओवररिएक्ट|फालतू)/i.test(
+    /\b(busy\s*(?:with|in|at|tha|thi|the|ho)|kaam\s*mein|urgent\s*(?:work|kaam|meeting)|time\s*nahi|no\s*time|overreact(?:ing)?|chill|itna\s*kya|kuch\s*nahi|faltu|drama\s*mat|abhi\s*dekha|chhoti\s*baat|samjho\s*na)\b|(व्यस्त|जरूरी\s*काम|वक़्त\s*नहीं|ओवररिएक्ट|फालतू)/i.test(
       t,
     )
   ) {
@@ -875,7 +875,7 @@ function inspectTurnBehaviors(turn: SpeakerTurn): TurnFinding {
     severity += 2;
   }
   if (
-    /\b(3\s*baar|reply\s*nahi|reply\s*nhi|online\s*ho|seen|blue\s*tick|ignored|ignore|bhool|forgot|cancel|phone\s*nahi|missed\s*call)\b|(रिप्लाई\s*नहीं|सीन|ऑनलाइन|भूल|कैंसल)/i.test(
+    /\b(bhool\s*gay[aei]|forgot|couldn't\s*text|didn't\s*check|phone\s*silent)\b|(भूल\s*गया|भूल\s*गई|फ़ोन\s*साइलेंट)/i.test(
       t,
     )
   ) {
