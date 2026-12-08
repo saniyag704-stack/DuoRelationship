@@ -54,6 +54,9 @@ function sanitizeTranscript(raw: string): string {
 
 async function getPipeline(): Promise<AutomaticSpeechRecognitionPipeline> {
   if (!asrPromise) {
+    const fileBytes = new Map<string, { loaded: number; total: number }>();
+    let highestPct = 0;
+
     asrPromise = (
       pipeline as unknown as (
         task: string,
@@ -66,12 +69,29 @@ async function getPipeline(): Promise<AutomaticSpeechRecognitionPipeline> {
         decoder_model_merged: "q8",
       },
       device: "wasm",
-      progress_callback: (info: { status?: string; progress?: number }) => {
-        if (info.status === "progress" && typeof info.progress === "number") {
-          workerScope.postMessage({
-            type: "progress",
-            progress: Math.min(100, Math.max(0, Math.round(info.progress))),
-          });
+      progress_callback: (info: {
+        status?: string;
+        file?: string;
+        loaded?: number;
+        total?: number;
+        progress?: number;
+      }) => {
+        if (info.status === "progress") {
+          const key = info.file || "model";
+          if (typeof info.loaded === "number" && typeof info.total === "number" && info.total > 0) {
+            fileBytes.set(key, { loaded: info.loaded, total: info.total });
+            let sumLoaded = 0;
+            let sumTotal = 0;
+            for (const entry of fileBytes.values()) {
+              sumLoaded += entry.loaded;
+              sumTotal += entry.total;
+            }
+            const pct = Math.min(99, Math.max(0, Math.round((sumLoaded / sumTotal) * 100)));
+            highestPct = Math.max(highestPct, pct);
+          } else if (typeof info.progress === "number") {
+            highestPct = Math.max(highestPct, Math.min(99, Math.max(0, Math.round(info.progress))));
+          }
+          workerScope.postMessage({ type: "progress", progress: highestPct });
         }
       },
     });
