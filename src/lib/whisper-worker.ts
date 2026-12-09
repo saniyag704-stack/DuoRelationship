@@ -135,7 +135,8 @@ async function getPipeline(): Promise<AutomaticSpeechRecognitionPipeline> {
               sumLoaded += entry.loaded;
               sumTotal += entry.total;
             }
-            const pct = Math.min(99, Math.max(0, Math.round((sumLoaded / sumTotal) * 100)));
+            const totalExpected = Math.max(sumTotal, 76_000_000);
+            const pct = Math.min(99, Math.max(0, Math.round((sumLoaded / totalExpected) * 100)));
             highestPct = Math.max(highestPct, pct);
           } else if (typeof info.progress === "number") {
             highestPct = Math.max(highestPct, Math.min(99, Math.max(0, Math.round(info.progress))));

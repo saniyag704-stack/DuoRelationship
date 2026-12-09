@@ -30,7 +30,9 @@ interface BrowserSpeechRecognition {
   interimResults: boolean;
   lang: string;
   onstart: (() => void) | null;
+  onaudiostart?: (() => void) | null;
   onsoundstart?: (() => void) | null;
+  onspeechstart?: (() => void) | null;
   onresult: ((event: BrowserSpeechRecognitionEvent) => void) | null;
   onerror: ((event: BrowserSpeechRecognitionErrorEvent) => void) | null;
   onend: (() => void) | null;
@@ -278,6 +280,7 @@ export async function startVoiceDictation(opts: {
   let recognition: BrowserSpeechRecognition | null = null;
   let restartTimer: ReturnType<typeof setTimeout> | null = null;
   let watchdogTimer: ReturnType<typeof setTimeout> | null = null;
+  let levelDecayTimer: ReturnType<typeof setTimeout> | null = null;
   let fallbackActive = false;
   let fallbackEngine: "local" | "whisper" =
     isLocalDevHost() && !localDevProbeFailed ? "local" : "whisper";
@@ -332,11 +335,17 @@ export async function startVoiceDictation(opts: {
       clearTimeout(restartTimer);
       restartTimer = null;
     }
+    if (levelDecayTimer) {
+      clearTimeout(levelDecayTimer);
+      levelDecayTimer = null;
+    }
     if (recognition) {
       const rec = recognition;
       recognition = null;
       rec.onstart = null;
+      rec.onaudiostart = null;
       rec.onsoundstart = null;
+      rec.onspeechstart = null;
       rec.onresult = null;
       rec.onerror = null;
       rec.onend = null;
@@ -428,6 +437,10 @@ export async function startVoiceDictation(opts: {
     lastInterimAt = Date.now();
 
     uploadChain = uploadChain.then(async () => {
+      if (discarded || stopped || mySeq !== utteranceSeq) {
+        interimInFlight = false;
+        return;
+      }
       try {
         const text = await transcribeChunk(captured, rate, "interim", mySeq);
         if (text && !discarded && !stopped && mySeq === utteranceSeq) {
@@ -452,6 +465,8 @@ export async function startVoiceDictation(opts: {
     const captured = concatFloat32(speechChunks);
     const rate = audioCtx.sampleRate;
     const expectedSeq = utteranceSeq;
+    // Advance utteranceSeq synchronously so any queued interim snapshot for this utterance skips immediately.
+    utteranceSeq += 1;
     speechChunks = [];
     hasVoiceInChunk = false;
     speechFrameStreak = 0;
@@ -463,9 +478,6 @@ export async function startVoiceDictation(opts: {
     uploadChain = uploadChain.then(async () => {
       try {
         const text = await transcribeChunk(captured, rate, "final", expectedSeq);
-        if (utteranceSeq === expectedSeq) {
-          utteranceSeq += 1;
-        }
         if (text && !discarded) {
           opts.onFinalChunk(text);
         }
@@ -560,14 +572,14 @@ export async function startVoiceDictation(opts: {
 
             const elapsed = now - chunkStartAt;
             const silenceGap = now - lastVoiceAt;
-            if (hasVoiceInChunk && ((silenceGap >= 600 && elapsed >= 650) || elapsed >= 8500)) {
+            if (hasVoiceInChunk && ((silenceGap >= 500 && elapsed >= 550) || elapsed >= 8500)) {
               flushFallbackChunk();
             } else if (
               hasVoiceInChunk &&
               !interimInFlight &&
               whisperReady &&
-              now - lastInterimAt >= 650 &&
-              elapsed >= 450
+              now - lastInterimAt >= 1300 &&
+              elapsed >= 650
             ) {
               triggerInterimSnapshot();
             } else if (!hasVoiceInChunk && speechChunks.length > 8) {
@@ -734,6 +746,15 @@ export async function startVoiceDictation(opts: {
         .catch(() => undefined);
     }
 
+    const pulseNativeLevel = (lvl: number) => {
+      if (stopped || fallbackActive) return;
+      opts.onLevel?.(lvl);
+      if (levelDecayTimer) clearTimeout(levelDecayTimer);
+      levelDecayTimer = setTimeout(() => {
+        if (!stopped && !fallbackActive) opts.onLevel?.(18);
+      }, 420);
+    };
+
     rec.onstart = () => {
       didStart = true;
       if (watchdogTimer) {
@@ -742,23 +763,19 @@ export async function startVoiceDictation(opts: {
       }
       opts.onModeChange?.("browser");
       opts.onStatusChange?.(null);
-      // Attach visual level meter passively after SpeechRecognition owns the mic cleanly.
-      void attachAudioStream(false);
+      // Do NOT open a competing getUserMedia stream here: Android/iOS/Windows mic drivers abort SpeechRecognition on concurrent capture.
+      pulseNativeLevel(24);
     };
 
-    rec.onsoundstart = () => {
-      if (!audioCtx && !stopped) {
-        opts.onLevel?.(55);
-      }
-    };
+    rec.onaudiostart = () => pulseNativeLevel(32);
+    rec.onsoundstart = () => pulseNativeLevel(58);
+    rec.onspeechstart = () => pulseNativeLevel(78);
 
     rec.onresult = (event) => {
       if (stopped || fallbackActive) return;
       hadResultThisSession = true;
       consecutiveEmptyEnds = 0;
-      if (!audioCtx) {
-        opts.onLevel?.(72);
-      }
+      pulseNativeLevel(86);
       const parts: string[] = [];
       for (let i = 0; i < event.results.length; i++) {
         const resItem = event.results[i];
@@ -773,6 +790,19 @@ export async function startVoiceDictation(opts: {
         ) {
           continue;
         }
+        // Guard against Android Chrome duplicating/extending prior final chunks in continuous mode.
+        const prev = parts[parts.length - 1];
+        if (prev) {
+          const prevLower = prev.toLowerCase();
+          const chunkLower = chunk.toLowerCase();
+          if (chunkLower === prevLower || prevLower.endsWith(chunkLower)) {
+            continue;
+          }
+          if (chunkLower.startsWith(prevLower)) {
+            parts[parts.length - 1] = chunk;
+            continue;
+          }
+        }
         parts.push(chunk);
       }
       opts.onLiveTranscript(parts.join(" "));
@@ -784,6 +814,14 @@ export async function startVoiceDictation(opts: {
         clearTimeout(watchdogTimer);
         watchdogTimer = null;
       }
+      if (event.error === "no-speech") {
+        // Normal silence pause; let onend restart seamlessly without falling back.
+        return;
+      }
+      if (event.error === "aborted" && didStart) {
+        // Transient OS audio focus hiccup; let onend restart instead of poisoning session.
+        return;
+      }
       if (event.error === "not-allowed" || event.error === "service-not-allowed") {
         void activateAudioFallback("network-or-unsupported");
         return;
@@ -793,12 +831,7 @@ export async function startVoiceDictation(opts: {
         stopAll();
         return;
       }
-      if (
-        event.error === "network" ||
-        event.error === "language-not-supported" ||
-        event.error === "aborted" ||
-        !didStart
-      ) {
+      if (event.error === "network" || event.error === "language-not-supported" || !didStart) {
         void activateAudioFallback("network-or-unsupported");
       }
     };
@@ -818,7 +851,7 @@ export async function startVoiceDictation(opts: {
       } else {
         consecutiveEmptyEnds += 1;
       }
-      if (consecutiveEmptyEnds >= 6) {
+      if (consecutiveEmptyEnds >= 8) {
         stopAll();
         return;
       }
@@ -830,7 +863,7 @@ export async function startVoiceDictation(opts: {
             void activateAudioFallback("network-or-unsupported");
           }
         }
-      }, 200);
+      }, 40);
     };
 
     try {
