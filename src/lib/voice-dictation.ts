@@ -43,6 +43,63 @@ interface BrowserSpeechRecognition {
 
 type BrowserSpeechRecognitionConstructor = new () => BrowserSpeechRecognition;
 
+function isAndroidDevice(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /Android/i.test(navigator.userAgent);
+}
+
+function getAudioContextCtor(): typeof AudioContext | null {
+  if (typeof window === "undefined") return null;
+  const w = window as unknown as {
+    AudioContext?: typeof AudioContext;
+    webkitAudioContext?: typeof AudioContext;
+  };
+  return w.AudioContext ?? w.webkitAudioContext ?? null;
+}
+
+/**
+ * Normalizes SpeechRecognition result lists, removing Android Chrome's overlapping/duplicate
+ * cumulative chunks so spoken sentences never stutter or double.
+ */
+export function mergeSpeechRecognitionResults(results: {
+  length: number;
+  [index: number]: {
+    isFinal: boolean;
+    length: number;
+    [altIdx: number]: { transcript: string; confidence?: number };
+  };
+}): string {
+  const parts: string[] = [];
+  for (let i = 0; i < results.length; i++) {
+    const resItem = results[i];
+    const alt = resItem[0];
+    const chunk = alt?.transcript?.trim() ?? "";
+    if (!chunk) continue;
+    if (
+      resItem.isFinal &&
+      typeof alt?.confidence === "number" &&
+      alt.confidence > 0 &&
+      alt.confidence < 0.35
+    ) {
+      continue;
+    }
+    const prev = parts[parts.length - 1];
+    if (prev) {
+      const prevLower = prev.toLowerCase();
+      const chunkLower = chunk.toLowerCase();
+      if (chunkLower === prevLower || prevLower.endsWith(chunkLower)) {
+        continue;
+      }
+      if (chunkLower.startsWith(prevLower)) {
+        parts[parts.length - 1] = chunk;
+        continue;
+      }
+    }
+    parts.push(chunk);
+  }
+  return parts.join(" ");
+}
+
 function getSpeechRecognitionCtor(): BrowserSpeechRecognitionConstructor | null {
   if (typeof window === "undefined") return null;
   const w = window as unknown as {
@@ -225,7 +282,7 @@ async function transcribeViaBrowserWhisper(
 
 function isLocalDevHost(): boolean {
   if (typeof window === "undefined") return false;
-  const host = window.location.hostname;
+  const host = window.location?.hostname;
   return host === "localhost" || host === "127.0.0.1";
 }
 
@@ -490,6 +547,10 @@ export async function startVoiceDictation(opts: {
   const attachAudioStream = async (captureForFallback: boolean): Promise<boolean> => {
     if (stopped) return false;
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      if (captureForFallback) {
+        opts.onError("unsupported");
+        stopAll();
+      }
       return false;
     }
     if (!stream) {
@@ -514,9 +575,10 @@ export async function startVoiceDictation(opts: {
       return false;
     }
 
-    if (!audioCtx && typeof AudioContext !== "undefined") {
+    const AudioCtxCtor = getAudioContextCtor();
+    if (!audioCtx && AudioCtxCtor) {
       try {
-        audioCtx = new AudioContext();
+        audioCtx = new AudioCtxCtor();
         if (audioCtx.state === "suspended") {
           await audioCtx.resume().catch(() => undefined);
         }
@@ -603,8 +665,13 @@ export async function startVoiceDictation(opts: {
         };
         levelRaf = requestAnimationFrame(updateMeter);
       } catch {
-        // AudioContext optional
+        // AudioContext failed to initialize
       }
+    }
+    if (captureForFallback && !processor) {
+      opts.onError("unsupported");
+      stopAll();
+      return false;
     }
     return true;
   };
@@ -711,36 +778,36 @@ export async function startVoiceDictation(opts: {
           : "hi-IN";
 
   let consecutiveEmptyEnds = 0;
+  const androidBrowser = isAndroidDevice();
 
   const startNativeSession = () => {
     if (stopped || fallbackActive) return;
     const rec = new SpeechCtor();
     recognition = rec;
-    rec.continuous = true;
+    // Android Chrome's continuous=true stalls/duplicates on many devices; continuous=false + fast onend restart streams reliably.
+    rec.continuous = !androidBrowser;
     rec.interimResults = true;
     rec.lang = recognitionLang;
 
     let didStart = false;
     let hadResultThisSession = false;
 
-    if (watchdogTimer) clearTimeout(watchdogTimer);
-    watchdogTimer = setTimeout(() => {
-      if (!didStart && !stopped && !fallbackActive) {
-        void activateAudioFallback("network-or-unsupported");
-      }
-    }, 750);
+    // Wait generously (8s) if permission is "prompt" or unqueryable (e.g. iOS Safari) so user has time to tap Allow.
+    const scheduleStartupWatchdog = (ms: number) => {
+      if (watchdogTimer) clearTimeout(watchdogTimer);
+      watchdogTimer = setTimeout(() => {
+        if (!didStart && !stopped && !fallbackActive) {
+          void activateAudioFallback("network-or-unsupported");
+        }
+      }, ms);
+    };
+    scheduleStartupWatchdog(8000);
     if (typeof navigator !== "undefined" && navigator.permissions?.query) {
       void navigator.permissions
         .query({ name: "microphone" as PermissionName })
         .then((perm) => {
-          if (perm.state === "prompt" && !didStart && !stopped && !fallbackActive) {
-            // Give real mobile users enough time to tap "Allow microphone" cleanly.
-            if (watchdogTimer) clearTimeout(watchdogTimer);
-            watchdogTimer = setTimeout(() => {
-              if (!didStart && !stopped && !fallbackActive) {
-                void activateAudioFallback("network-or-unsupported");
-              }
-            }, 4500);
+          if (perm.state === "granted" && !didStart && !stopped && !fallbackActive) {
+            scheduleStartupWatchdog(1800);
           }
         })
         .catch(() => undefined);
@@ -776,36 +843,7 @@ export async function startVoiceDictation(opts: {
       hadResultThisSession = true;
       consecutiveEmptyEnds = 0;
       pulseNativeLevel(86);
-      const parts: string[] = [];
-      for (let i = 0; i < event.results.length; i++) {
-        const resItem = event.results[i];
-        const alt = resItem[0];
-        const chunk = alt?.transcript?.trim() ?? "";
-        if (!chunk) continue;
-        if (
-          resItem.isFinal &&
-          typeof alt?.confidence === "number" &&
-          alt.confidence > 0 &&
-          alt.confidence < 0.35
-        ) {
-          continue;
-        }
-        // Guard against Android Chrome duplicating/extending prior final chunks in continuous mode.
-        const prev = parts[parts.length - 1];
-        if (prev) {
-          const prevLower = prev.toLowerCase();
-          const chunkLower = chunk.toLowerCase();
-          if (chunkLower === prevLower || prevLower.endsWith(chunkLower)) {
-            continue;
-          }
-          if (chunkLower.startsWith(prevLower)) {
-            parts[parts.length - 1] = chunk;
-            continue;
-          }
-        }
-        parts.push(chunk);
-      }
-      opts.onLiveTranscript(parts.join(" "));
+      opts.onLiveTranscript(mergeSpeechRecognitionResults(event.results));
     };
 
     rec.onerror = (event) => {
@@ -822,7 +860,26 @@ export async function startVoiceDictation(opts: {
         // Transient OS audio focus hiccup; let onend restart instead of poisoning session.
         return;
       }
-      if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+      if (event.error === "not-allowed") {
+        // Verify whether mic permission was genuinely denied by the user vs service-blocked.
+        if (typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
+          void navigator.mediaDevices
+            .getUserMedia({ audio: true })
+            .then((probeStream) => {
+              probeStream.getTracks().forEach((t) => t.stop());
+              void activateAudioFallback("network-or-unsupported");
+            })
+            .catch(() => {
+              opts.onError("denied");
+              stopAll();
+            });
+        } else {
+          opts.onError("denied");
+          stopAll();
+        }
+        return;
+      }
+      if (event.error === "service-not-allowed") {
         void activateAudioFallback("network-or-unsupported");
         return;
       }
@@ -851,7 +908,7 @@ export async function startVoiceDictation(opts: {
       } else {
         consecutiveEmptyEnds += 1;
       }
-      if (consecutiveEmptyEnds >= 8) {
+      if (consecutiveEmptyEnds >= 12) {
         stopAll();
         return;
       }

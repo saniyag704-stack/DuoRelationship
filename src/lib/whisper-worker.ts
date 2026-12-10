@@ -32,7 +32,7 @@ type TranscribeMessage = {
 
 type WorkerRequest = LoadMessage | TranscribeMessage;
 
-const MODEL_ID = "Xenova/whisper-base";
+const MODEL_ID = "Xenova/whisper-tiny";
 
 const HALLUCINATION_PATTERNS = [
   /^\[.*\]$/,
@@ -135,7 +135,7 @@ async function getPipeline(): Promise<AutomaticSpeechRecognitionPipeline> {
               sumLoaded += entry.loaded;
               sumTotal += entry.total;
             }
-            const totalExpected = Math.max(sumTotal, 76_000_000);
+            const totalExpected = Math.max(sumTotal, 41_000_000);
             const pct = Math.min(99, Math.max(0, Math.round((sumLoaded / totalExpected) * 100)));
             highestPct = Math.max(highestPct, pct);
           } else if (typeof info.progress === "number") {
