@@ -577,8 +577,8 @@ export function DuoCard({ message, onLinkReady }: Props) {
                 </p>
                 <p className="text-[10px] text-muted-foreground">
                   {track.kind === "custom"
-                    ? `Plays on preview · Partner fallback: ${SONG_LIBRARY[backupSongId].name}`
-                    : "Built-in tracks above play directly on every phone & PC"}
+                    ? `Local file only — partner link plays ${SONG_LIBRARY[backupSongId].name}`
+                    : "Built-in tracks above always play on your partner's phone & PC"}
                 </p>
               </div>
               {track.kind === "custom" && <Check size={14} className="text-gold shrink-0" />}
@@ -597,9 +597,12 @@ export function DuoCard({ message, onLinkReady }: Props) {
             )}
           </div>
           {track.kind === "custom" && (
-            <div className="px-2.5 py-2 rounded-lg text-[10px] text-gold/85 bg-gold/5 border border-gold/20 flex flex-wrap items-center justify-between gap-2">
-              <span>Partner fallback song in share link:</span>
-              <div className="flex items-center gap-1">
+            <div className="px-2.5 py-2 rounded-lg text-[10px] text-gold/90 bg-gold/5 border border-gold/25 space-y-1.5">
+              <p className="leading-relaxed">
+                ⚠️ Personal MP3 files preview on this device only (static hosting cannot send large
+                audio files). Pick which DUO song plays on your partner&apos;s phone:
+              </p>
+              <div className="flex flex-wrap items-center gap-1">
                 {TRACK_PRESETS.map((p) => (
                   <button
                     key={p.key}
@@ -611,7 +614,7 @@ export function DuoCard({ message, onLinkReady }: Props) {
                       color: backupSongId === p.key ? "#0B0B0B" : "#D4D4D8",
                     }}
                   >
-                    {p.emoji} {p.name.split(" ")[0]}
+                    {p.emoji} {p.name}
                   </button>
                 ))}
               </div>
@@ -1069,9 +1072,16 @@ export function PartnerView({
       if (!unlockedCtxRef.current || unlockedCtxRef.current.state === "closed") {
         unlockedCtxRef.current = new AudioCtx();
       }
-      if (unlockedCtxRef.current.state === "suspended") {
-        void unlockedCtxRef.current.resume();
+      const ctx = unlockedCtxRef.current;
+      if (ctx.state === "suspended") {
+        void ctx.resume();
       }
+      // Trigger a silent 1-sample buffer inside the user gesture to lock-unlock iOS Safari WebAudio
+      const buf = ctx.createBuffer(1, 1, 22050);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      src.start(0);
     } catch {
       /* noop */
     }

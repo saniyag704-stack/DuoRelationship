@@ -183,29 +183,33 @@ function renderDataUrlFromSource(
  */
 export async function encodeGalleryImagesForLink(files: File[]): Promise<string[]> {
   if (typeof window === "undefined" || files.length === 0) return [];
-  const totalBudgetChars = files.length === 1 ? 1500 : files.length === 2 ? 2300 : 3200;
-  const perImageBudget = Math.max(650, Math.floor(totalBudgetChars / files.length));
+  const count = Math.min(files.length, 6);
+  const totalBudgetChars = count === 1 ? 1400 : 1650;
+  const perImageBudget = Math.max(240, Math.floor(totalBudgetChars / count));
   const steps: Array<[number, number]> =
-    files.length === 1
+    count === 1
       ? [
           [260, 0.56],
           [200, 0.48],
-          [160, 0.42],
-          [128, 0.35],
-          [96, 0.28],
+          [160, 0.4],
+          [120, 0.32],
+          [88, 0.24],
+          [64, 0.18],
         ]
-      : files.length === 2
+      : count === 2
         ? [
-            [180, 0.48],
-            [144, 0.4],
-            [116, 0.34],
-            [92, 0.28],
+            [168, 0.46],
+            [132, 0.38],
+            [104, 0.3],
+            [80, 0.24],
+            [60, 0.18],
           ]
         : [
-            [140, 0.42],
-            [112, 0.35],
-            [92, 0.3],
-            [76, 0.25],
+            [128, 0.38],
+            [100, 0.3],
+            [80, 0.24],
+            [64, 0.2],
+            [48, 0.16],
           ];
 
   const tokens: string[] = [];

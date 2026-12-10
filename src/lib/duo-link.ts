@@ -198,9 +198,20 @@ export function buildCardUrl(opts: {
     params.set("an", opts.customAudioName.trim());
   }
 
+  const joinedTokens =
+    opts.photoTokens && opts.photoTokens.length > 0 ? opts.photoTokens.join(".") : "";
+
+  if (joinedTokens && joinedTokens.length <= 2800) {
+    // Keep photo data in the query string before trailing `e=` so WhatsApp/Instagram/redirects never strip `#p=`
+    params.delete("e");
+    params.set("p", joinedTokens);
+    params.set("e", opts.expiresAt.toString(36));
+    return `${getShareOrigin(opts.origin)}${BASE_PREFIX}/?${params.toString()}`;
+  }
+
   const base = `${getShareOrigin(opts.origin)}${BASE_PREFIX}/?${params.toString()}`;
-  if (opts.photoTokens && opts.photoTokens.length > 0) {
-    return `${base}#p=${opts.photoTokens.join(".")}`;
+  if (joinedTokens) {
+    return `${base}#p=${joinedTokens}`;
   }
   return base;
 }

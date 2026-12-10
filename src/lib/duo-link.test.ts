@@ -19,7 +19,7 @@ for (const song of Object.values(SONG_LIBRARY)) {
   assert.ok(existsSync(diskPath), `Missing bundled audio file at ${diskPath}`);
 }
 
-// 2. Card URL roundtrip preserves chosen preset song + encoded photos + expiry + message
+// 2. Card URL keeps compact photo tokens in query param (?p=...&e=...) so redirects/messengers preserve photos
 const sampleToken = "v:EAMAnQEqIAAgAD7VZKtQKCWjoqgIAQAaiWUAuwAWqYRAAP6kvLB_uD9QfxBiL3nuGn_AAA";
 const futureExpiry = Date.now() + 3 * 86400000;
 const urlStr = buildCardUrl({
@@ -32,6 +32,8 @@ const urlStr = buildCardUrl({
 
 const parsed = new URL(urlStr);
 assert.equal(isCardLink(parsed.search), true);
+assert.equal(parsed.hash, "", "Expected compact photo payload to travel safely in query string");
+assert.ok(/[0-9a-z]$/i.test(urlStr), "URL must end cleanly with alphanumeric expiry token");
 const decoded = decodeCardFromSearch(parsed.search, parsed.hash);
 assert.equal(decoded.songId, "midnight");
 assert.equal(decoded.song.id, "midnight");
@@ -40,10 +42,10 @@ assert.equal(decoded.message, "Hey I am genuinely sorry.");
 assert.equal(decoded.images.length, 2);
 assert.ok(decoded.images[0].startsWith("data:image/webp;base64,"));
 
-// 3. Query parameter fallback ?p=... still decodes photos if a share surface strips #hash into search
-const decodedFromSearchP = decodeCardFromSearch(`?c=1&s=1&k=mc&p=${sampleToken}`);
-assert.equal(decodedFromSearchP.songId, "golden_hour");
-assert.equal(decodedFromSearchP.images.length, 1);
+// 3. Legacy hash (#p=...) still decodes cleanly for backward compatibility
+const decodedLegacyHash = decodeCardFromSearch(`?c=1&s=1&k=mc`, `#p=${sampleToken}`);
+assert.equal(decodedLegacyHash.songId, "golden_hour");
+assert.equal(decodedLegacyHash.images.length, 1);
 assert.equal(decodePortablePhotosFromHash(`#p=${sampleToken}`).length, 1);
 
 // 4. Custom audio fallback preserves selected preset url + partner label
