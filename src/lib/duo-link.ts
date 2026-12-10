@@ -40,7 +40,9 @@ export function isShareableUrl(url: string | null | undefined): url is string {
   return !!url && /^https?:\/\//i.test(url);
 }
 
-const BASE_PREFIX = (import.meta.env.BASE_URL ?? "/").replace(/\/+$/, "");
+const BASE_PREFIX = (
+  (typeof import.meta !== "undefined" ? import.meta.env?.BASE_URL : undefined) ?? "/"
+).replace(/\/+$/, "");
 
 export function buildStoredCardUrl(origin: string, cardId: string): string {
   const params = new URLSearchParams({ id: cardId });
@@ -218,8 +220,17 @@ export function decodeCardFromSearch(search: string, hash?: string): DuoCardPayl
   const song = compactSong ?? resolveSong(p.get("song"));
   const customTrackName = p.get("an")?.trim() || null;
 
-  const rawHash = hash ?? (typeof window !== "undefined" ? window.location.hash : "");
-  const hashImages = decodePortablePhotosFromHash(rawHash);
+  const rawHash =
+    hash ??
+    (typeof window !== "undefined"
+      ? window.location.hash ||
+        (window.location.href.includes("#")
+          ? `#${window.location.href.split("#").slice(1).join("#")}`
+          : "")
+      : "");
+  const hashImages = decodePortablePhotosFromHash(
+    rawHash || (p.get("p") ? `#p=${p.get("p")}` : ""),
+  );
 
   const photoIds = (p.get("photos") ?? "")
     .split(",")

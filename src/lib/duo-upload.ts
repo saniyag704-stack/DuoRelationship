@@ -6,6 +6,22 @@ const MAX_DATA_URL_BYTES = 3 * 1024 * 1024;
 const MAX_IMAGE_EDGE = 1600;
 const IMAGE_QUALITY = 0.82;
 
+const IMAGE_EXT_RE = /\.(jpe?g|png|webp|gif|heic|heif|avif|bmp)$/i;
+const VIDEO_EXT_RE = /\.(mp4|mov|webm|m4v|3gp)$/i;
+const AUDIO_EXT_RE = /\.(mp3|wav|m4a|aac|ogg|opus|flac|webm|3gp|amr)$/i;
+
+export function isImageFile(file: File): boolean {
+  return file.type.startsWith("image/") || IMAGE_EXT_RE.test(file.name);
+}
+
+export function isVideoFile(file: File): boolean {
+  return file.type.startsWith("video/") || VIDEO_EXT_RE.test(file.name);
+}
+
+export function isAudioFile(file: File): boolean {
+  return file.type.startsWith("audio/") || AUDIO_EXT_RE.test(file.name);
+}
+
 export type PersistedDuoFile = { url: string; usedFallback: boolean };
 
 function withTimeout<T>(promise: PromiseLike<T>, label: string): Promise<T> {
@@ -154,6 +170,8 @@ function renderDataUrlFromSource(
   canvas.height = height;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
+  ctx.fillStyle = "#0B0B0B";
+  ctx.fillRect(0, 0, width, height);
   ctx.drawImage(source.image, 0, 0, width, height);
   const url = canvas.toDataURL(mimeType, quality);
   return url.startsWith(`data:${mimeType};base64,`) ? url : null;
@@ -193,7 +211,7 @@ export async function encodeGalleryImagesForLink(files: File[]): Promise<string[
   const tokens: string[] = [];
 
   for (const file of files.slice(0, 6)) {
-    if (!file.type.startsWith("image/")) continue;
+    if (!isImageFile(file)) continue;
     let source: DrawableSource | null = null;
     try {
       source = await loadDrawableImage(file);
@@ -232,7 +250,7 @@ export async function encodeGalleryImagesForLink(files: File[]): Promise<string[
 
 /** High-clarity browser preview copy for the card creator modal. */
 export async function encodeFileForPreviewDataUrl(file: File): Promise<string> {
-  if (file.type.startsWith("image/")) {
+  if (isImageFile(file)) {
     const compressed = await compressImage(file);
     return fileToDataUrl(compressed);
   }
@@ -242,7 +260,7 @@ export async function encodeFileForPreviewDataUrl(file: File): Promise<string> {
 /** Gallery photos from phones are huge — shrink them so uploads actually finish. */
 export async function compressImage(file: File): Promise<File> {
   if (typeof window === "undefined") return file;
-  if (!file.type.startsWith("image/") || file.type === "image/gif") return file;
+  if (!isImageFile(file) || file.type === "image/gif") return file;
   try {
     const bitmap = await createImageBitmap(file);
     const scale = Math.min(1, MAX_IMAGE_EDGE / Math.max(bitmap.width, bitmap.height));
@@ -275,7 +293,7 @@ export async function persistDuoFile(
   uploadToken: string,
   expiresAt: number,
 ): Promise<PersistedDuoFile> {
-  const isImage = file.type.startsWith("image/");
+  const isImage = isImageFile(file);
   const payload = isImage ? await compressImage(file) : file;
   const uploadPath = payload === file ? path : path.replace(/\.[^.]+$/, ".jpg");
 

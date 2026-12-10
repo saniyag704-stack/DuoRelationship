@@ -207,8 +207,9 @@ Stable string ids so a link rebuilds identically on any device.
 - `SONG_LIBRARY`: `lofi` ("Lo-Fi Bliss", chill · warm, 🌙, freqs 220/261.63/329.63),
   `golden_hour` ("Golden Hour", romantic · soft, 🌅, 261.63/329.63/392.0),
   `midnight` ("Midnight Serenade", deep · calm, 🎻, 174.61/220.0/293.66) —
-  each with a CORS-friendly streamable MP3 URL (royalty-free SoundHelix streams
-  as shipped; swap for licensed tracks in production).
+  each bundled locally in `public/audio/*.wav` (`lofi-bliss.wav`,
+  `golden-hour.wav`, `midnight-serenade.wav`) for instant same-origin playback
+  on phone and PC without external stream timeouts.
 - `PHOTO_LIBRARY`: `photo_1`…`photo_6` → Unsplash couple/aesthetic photos;
   `DEFAULT_PHOTO_IDS = [photo_1, photo_2, photo_3]`.
 - `resolveSong(id)` and `resolvePhotos(ids)` never throw — unknown ids map to

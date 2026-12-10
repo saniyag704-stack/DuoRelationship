@@ -474,7 +474,7 @@ function Home() {
         card={sharedCard}
         onClose={() => {
           setSharedCard(null);
-          window.history.replaceState(null, "", "/");
+          window.history.replaceState(null, "", import.meta.env.BASE_URL || "/");
         }}
       />
     );
@@ -489,7 +489,7 @@ function Home() {
           fullScreen
           onOpenFullApp={() => {
             setSharedRitual(null);
-            window.history.replaceState(null, "", "/");
+            window.history.replaceState(null, "", import.meta.env.BASE_URL || "/");
           }}
         />
       </AppShell>

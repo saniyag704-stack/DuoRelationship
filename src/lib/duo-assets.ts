@@ -16,13 +16,17 @@ export type SongAsset = {
   freqs: [number, number, number];
 };
 
+const ASSET_BASE = (
+  (typeof import.meta !== "undefined" ? import.meta.env?.BASE_URL : undefined) ?? "/"
+).replace(/\/+$/, "");
+
 export const SONG_LIBRARY: Record<SongId, SongAsset> = {
   lofi: {
     id: "lofi",
     name: "Lo-Fi Bliss",
     mood: "chill · warm",
     emoji: "🌙",
-    url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3",
+    url: `${ASSET_BASE}/audio/lofi-bliss.wav`,
     freqs: [220, 261.63, 329.63],
   },
   golden_hour: {
@@ -30,7 +34,7 @@ export const SONG_LIBRARY: Record<SongId, SongAsset> = {
     name: "Golden Hour",
     mood: "romantic · soft",
     emoji: "🌅",
-    url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-8.mp3",
+    url: `${ASSET_BASE}/audio/golden-hour.wav`,
     freqs: [261.63, 329.63, 392.0],
   },
   midnight: {
@@ -38,7 +42,7 @@ export const SONG_LIBRARY: Record<SongId, SongAsset> = {
     name: "Midnight Serenade",
     mood: "deep · calm",
     emoji: "🎻",
-    url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-11.mp3",
+    url: `${ASSET_BASE}/audio/midnight-serenade.wav`,
     freqs: [174.61, 220.0, 293.66],
   },
 };
