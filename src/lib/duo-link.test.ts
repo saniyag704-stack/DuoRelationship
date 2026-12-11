@@ -42,11 +42,13 @@ assert.equal(decoded.message, "Hey I am genuinely sorry.");
 assert.equal(decoded.images.length, 2);
 assert.ok(decoded.images[0].startsWith("data:image/webp;base64,"));
 
-// 3. Legacy hash (#p=...) still decodes cleanly for backward compatibility
+// 3. Legacy hash (#p=...) still decodes cleanly and stray #_=_ hash does not shadow ?p=
 const decodedLegacyHash = decodeCardFromSearch(`?c=1&s=1&k=mc`, `#p=${sampleToken}`);
 assert.equal(decodedLegacyHash.songId, "golden_hour");
 assert.equal(decodedLegacyHash.images.length, 1);
 assert.equal(decodePortablePhotosFromHash(`#p=${sampleToken}`).length, 1);
+const decodedWithStrayHash = decodeCardFromSearch(`?c=1&s=1&k=mc&p=${sampleToken}&e=z`, `#_=_`);
+assert.equal(decodedWithStrayHash.images.length, 1);
 
 // 4. Custom audio fallback preserves selected preset url + partner label
 const customUrl = new URL(

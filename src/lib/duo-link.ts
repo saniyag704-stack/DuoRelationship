@@ -107,13 +107,8 @@ function wrapWebpChunkDataUrl(chunkFourCC: "VP8 " | "VP8L", b64url: string): str
   }
 }
 
-export function decodePortablePhotosFromHash(hash: string): string[] {
-  const cleanHash = hash.replace(/^#/, "");
-  if (!cleanHash) return [];
-  const params = new URLSearchParams(cleanHash);
-  const raw = params.get("p");
+function decodePhotoTokenList(raw: string | null | undefined): string[] {
   if (!raw) return [];
-
   return raw
     .split(".")
     .map((part) => {
@@ -132,6 +127,13 @@ export function decodePortablePhotosFromHash(hash: string): string[] {
       return null;
     })
     .filter((url): url is string => Boolean(url));
+}
+
+export function decodePortablePhotosFromHash(hash: string): string[] {
+  const cleanHash = hash.replace(/^#/, "");
+  if (!cleanHash) return [];
+  const params = new URLSearchParams(cleanHash);
+  return decodePhotoTokenList(params.get("p"));
 }
 
 export async function fetchStoredCard(cardId: string): Promise<DuoCardPayload> {
@@ -239,9 +241,8 @@ export function decodeCardFromSearch(search: string, hash?: string): DuoCardPayl
           ? `#${window.location.href.split("#").slice(1).join("#")}`
           : "")
       : "");
-  const hashImages = decodePortablePhotosFromHash(
-    rawHash || (p.get("p") ? `#p=${p.get("p")}` : ""),
-  );
+  const queryImages = decodePhotoTokenList(p.get("p"));
+  const hashImages = queryImages.length ? queryImages : decodePortablePhotosFromHash(rawHash);
 
   const photoIds = (p.get("photos") ?? "")
     .split(",")
