@@ -36,6 +36,7 @@ import {
   persistDuoFile,
 } from "@/lib/duo-upload";
 import { createDuoCard, finalizeDuoCard } from "@/lib/duo-media.functions";
+import { saveFirebaseDuoCard } from "@/lib/duo-firebase";
 import {
   CUSTOM_UPLOAD_FALLBACK_SONG,
   SONG_LIBRARY,
@@ -254,6 +255,46 @@ export function DuoCard({ message, onLinkReady }: Props) {
       const cardId = crypto.randomUUID();
       const expiry = Date.now() + 7 * 86400000;
       const songId = track.kind === "preset" ? track.key : backupSongId;
+
+      try {
+        const imageMemories = memories.filter((m) => m.type === "image");
+        const firstVideo = memories.find((m) => m.type === "video") ?? null;
+        const saved = await saveFirebaseDuoCard({
+          cardId,
+          message,
+          expiresAt: expiry,
+          presetKey: songId,
+          imageFiles: imageMemories.map((m) => m.file),
+          audioFile: track.kind === "custom" ? audioFile : null,
+          audioName: track.kind === "custom" ? track.name : null,
+          videoFile: firstVideo?.file ?? null,
+        });
+
+        setUploadedImageUrls(saved.imageUrls);
+        setUploadedAudioUrl(saved.audioUrl);
+        setSharedMedia(saved.videoUrl ? { url: saved.videoUrl, type: "video" } : null);
+        setCustomStaticFallbackName(
+          saved.audioTooLarge && track.kind === "custom" ? SONG_LIBRARY[songId].name : null,
+        );
+
+        const remainingDelay = Math.max(0, 900 - (Date.now() - startedAt));
+        if (remainingDelay)
+          await new Promise((resolve) => window.setTimeout(resolve, remainingDelay));
+        setFallbackLink("");
+        setLinkId(cardId);
+        setExpiresAt(expiry);
+        setPhase("ready");
+        setShowSuccess(true);
+        toast.success(
+          saved.audioTooLarge
+            ? `✨ DUO Card ready! (Audio >15 MB uses ${SONG_LIBRARY[songId].name} on share links.)`
+            : "✨ DUO Peace Card Created Successfully!",
+        );
+        return;
+      } catch (firebaseErr) {
+        console.warn("Firebase card save failed, trying Supabase/portable link", firebaseErr);
+      }
+
       const { uploadToken } = await createDuoCard({
         data: {
           cardId,
@@ -577,8 +618,8 @@ export function DuoCard({ message, onLinkReady }: Props) {
                 </p>
                 <p className="text-[10px] text-muted-foreground">
                   {track.kind === "custom"
-                    ? `Local file only — partner link plays ${SONG_LIBRARY[backupSongId].name}`
-                    : "Built-in tracks above always play on your partner's phone & PC"}
+                    ? "Your chosen track plays on your partner's phone & PC"
+                    : "MP3 · WAV · M4A — upload any song for your partner"}
                 </p>
               </div>
               {track.kind === "custom" && <Check size={14} className="text-gold shrink-0" />}
@@ -596,30 +637,6 @@ export function DuoCard({ message, onLinkReady }: Props) {
               </button>
             )}
           </div>
-          {track.kind === "custom" && (
-            <div className="px-2.5 py-2 rounded-lg text-[10px] text-gold/90 bg-gold/5 border border-gold/25 space-y-1.5">
-              <p className="leading-relaxed">
-                ⚠️ Personal MP3 files preview on this device only (static hosting cannot send large
-                audio files). Pick which DUO song plays on your partner&apos;s phone:
-              </p>
-              <div className="flex flex-wrap items-center gap-1">
-                {TRACK_PRESETS.map((p) => (
-                  <button
-                    key={p.key}
-                    type="button"
-                    onClick={() => setBackupSongId(p.key)}
-                    className="px-2 py-0.5 rounded-full text-[10px] transition-colors"
-                    style={{
-                      background: backupSongId === p.key ? "#F1E5AC" : "rgba(255,255,255,0.06)",
-                      color: backupSongId === p.key ? "#0B0B0B" : "#D4D4D8",
-                    }}
-                  >
-                    {p.emoji} {p.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
         <input
           ref={audioRef}

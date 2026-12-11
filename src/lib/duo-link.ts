@@ -13,6 +13,7 @@ import {
 } from "./duo-assets";
 import { supabase } from "@/integrations/supabase/client";
 import { getShareOrigin } from "./share-origin";
+import { fetchFirebaseDuoCard } from "./duo-firebase";
 
 export type DuoMediaType = "image" | "video";
 
@@ -137,6 +138,12 @@ export function decodePortablePhotosFromHash(hash: string): string[] {
 }
 
 export async function fetchStoredCard(cardId: string): Promise<DuoCardPayload> {
+  try {
+    return await fetchFirebaseDuoCard(cardId);
+  } catch (firebaseErr) {
+    console.warn("Firebase card lookup skipped/failed, checking backup store", firebaseErr);
+  }
+
   const { data, error } = await supabase
     .from("duo_cards")
     .select(
@@ -278,7 +285,12 @@ export function decodeCardFromSearch(search: string, hash?: string): DuoCardPayl
 /** True when the current URL is a shared DUO card. */
 export function isCardLink(search: string): boolean {
   const p = new URLSearchParams(search);
-  return p.get("c") === "1" || p.get("view") === "card" || p.get("card") === "true";
+  return (
+    p.get("c") === "1" ||
+    p.get("view") === "card" ||
+    p.get("card") === "true" ||
+    Boolean(p.get("id"))
+  );
 }
 
 export { SONG_LIBRARY };

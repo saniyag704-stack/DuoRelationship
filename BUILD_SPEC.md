@@ -176,10 +176,12 @@ Reusable primitives live in `src/components/duo-ui.tsx`:
    "Encoding music & rendering photo card..." (~1.2s), then a success modal
    with the private link, **Preview Partner View 👁️** and
    **Copy & Share Link 🔗**.
-4. Uploads go through `src/lib/duo-upload.ts` → Supabase Storage `duo-cards`
-   (45s timeout, images compressed to ≤1600px JPEG q0.82), then a 7-day signed
-   URL; card row saved to `duo_cards`. If the cloud fails, it degrades to a
-   data-URL embedding ≤3MB, else to preset photos — **card creation never
+4. Uploads save to **Firebase Cloud Firestore** (`src/lib/duo-firebase.ts`,
+   `duo_cards/{cardId}` + bounded `chunks` subcollection storing compressed
+   images plus chunked custom audio/video up to 15 MB with 7-day
+   `expiresAtTs > request.time` enforcement in `firestore.rules`), falling
+   back to `src/lib/duo-upload.ts` (Supabase Storage `duo-cards`) and compact
+   query/hash URL tokens (`buildCardUrl`) if unreachable — **card creation never
    fails and never shows an error screen**.
 
 ### Recipient flow
