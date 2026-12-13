@@ -55,7 +55,7 @@ Commands: `bun install`, `bun run dev` (port 8080 in sandbox), `bun run build`,
   `backdrop-filter`). Desktop: horizontal header nav. Both have 4 tabs with
   Lucide icons:
   **Home** (`/`, Home) · **Decode** (`/decode`, ScanText) ·
-  **Simulator** (`/simulator`, MessagesSquare) · **Rizz** (`/rizz`, Sparkles).
+  **Simulator** (`/simulator`, MessagesSquare) · **Spark** (`/rizz`, Sparkles).
   Active tab = gold filled pill with obsidian icon/label; inactive = `#A0A0A0`.
 
 Reusable primitives live in `src/components/duo-ui.tsx`:
@@ -128,7 +128,7 @@ Reusable primitives live in `src/components/duo-ui.tsx`:
   never outputs toxic labels ("Red Flag", "Toxic", "Narcissist"):
   - **`fight_tension`**: Visual Balance Bar (Tension/Heat vs Connection Scope),
     Emotional Mirror, The Trap, Next Move Reply + Copy, Relationship Takeaway,
-    and **"Fix This in Apology Rizz ⚡"** button (`/rizz?intensity=deep&style=mature`).
+    and **"Fix This in Spark ⚡"** button (`/rizz?intensity=deep&style=mature`).
   - **`happy_connection`**: Warmth & Closeness Meter, Hidden Gem in Chat,
     Next Spark Idea, Next Move Reply + Copy, and a Shareable **Couple Vibe Card**
     with Copy, Share, and PNG Download actions.
@@ -146,7 +146,7 @@ Reusable primitives live in `src/components/duo-ui.tsx`:
   - **Couple Feeling Coach** showing partner's underlying feeling, how to answer clearly, and localized suggested answers with `Copy`, `Edit`, and `Send`, plus `Log Practice` (persisted to `localStorage`, confetti celebration).
   - **Live Voice-to-Text Mic** (`src/lib/voice-dictation.ts`) on both the reply composer and custom partner question inputs: uses native browser `SpeechRecognition` (`en-IN` / `hi-IN` / `en-US`) with a `500ms` startup watchdog and automatic local dev fallback (`vite-dev-stt.ts` `POST /__duo-stt`, Google Speech `en-IN` / `hi-IN` / `en-US` + offline `faster-whisper` fallback, adaptive noise gate, live interim streaming, and live sound-level bar).
 
-### `/rizz` — Apology Rizz
+### `/rizz` — Spark
 
 - **Tone switcher**: Cute / Mature / Dramatic **×** intensity Mild / Deep
   Conflict — scripts swap live.

@@ -6,7 +6,7 @@ const tabs = [
   { to: "/", label: "Home", icon: Home },
   { to: "/decode", label: "Decode", icon: ScanText },
   { to: "/simulator", label: "Simulator", icon: MessagesSquare },
-  { to: "/rizz", label: "Rizz", icon: Sparkles },
+  { to: "/rizz", label: "Spark", icon: Sparkles },
 ] as const;
 
 export function AppShell({ children }: { children: ReactNode }) {

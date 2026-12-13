@@ -421,7 +421,7 @@ function Home() {
       id: "rewrite",
       icon: ShieldCheck,
       badge: "Zero Ego",
-      title: lang === "hi" ? "भेजने से पहले (Soften)" : "Apology & Rizz",
+      title: lang === "hi" ? "भेजने से पहले (Soften)" : "Spark",
       desc:
         lang === "hi"
           ? "गुस्से वाले मैसेज को बिना बात दबाए प्यार और समझदारी में बदलें।"

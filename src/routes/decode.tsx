@@ -1237,7 +1237,7 @@ function Decode() {
                 className="w-full py-4 rounded-2xl bg-gold text-black font-semibold tracking-wide gold-glow transition active:scale-[0.98] inline-flex items-center justify-center gap-2 touch-manipulation"
               >
                 <Sparkles size={16} />
-                Fix This in Apology Rizz ⚡
+                Fix This in Spark ⚡
               </button>
             </div>
           )}

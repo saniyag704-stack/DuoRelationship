@@ -34,13 +34,13 @@ type IntensityKey = RizzIntensityKey;
 export const Route = createFileRoute("/rizz")({
   head: () => ({
     meta: [
-      { title: "Apology Rizz — DUO" },
+      { title: "Spark — DUO" },
       {
         name: "description",
         content:
           "Find the right tone, write a thoughtful apology, and create a private DUO peace offering.",
       },
-      { property: "og:title", content: "Apology Rizz — DUO" },
+      { property: "og:title", content: "Spark — DUO" },
       {
         property: "og:description",
         content: "Choose your tone, craft an apology, and share a private peace offering.",
@@ -139,7 +139,7 @@ function Rizz() {
       <div className="mt-2">
         <p className="text-xs uppercase tracking-[0.3em] text-muted-foreground">Screen 04</p>
         <h1 className="mt-1 text-xl leading-tight font-display font-light tracking-wide sm:text-2xl">
-          APOLOGY RIZZ
+          SPARK
         </h1>
         <p className="text-sm text-muted-foreground mt-1">
           The right words. The right tone. Zero cringe.
