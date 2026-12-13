@@ -1,9 +1,11 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   Check,
+  ChevronDown,
   Flame,
+  Globe,
   Heart,
   MessageCircle,
   MessageSquareQuote,
@@ -270,6 +272,8 @@ function SharedCardGate({ card, onClose }: { card: DuoCardPayload; onClose: () =
 function Home() {
   const navigate = useNavigate();
   const [lang, setLang] = useState<HomeLang>("hinglish");
+  const [langMenuOpen, setLangMenuOpen] = useState(false);
+  const langMenuRef = useRef<HTMLDivElement | null>(null);
   const [selectedMoodId, setSelectedMoodId] = useState<CheckInMoodId>("confused");
   const [sharedCard, setSharedCard] = useState<DuoCardPayload | null>(null);
   const [sharedRitual, setSharedRitual] = useState<SharedRitualData | null>(null);
@@ -291,6 +295,24 @@ function Home() {
       window.removeEventListener("storage", syncActivity);
     };
   }, []);
+
+  useEffect(() => {
+    if (!langMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (langMenuRef.current && !langMenuRef.current.contains(e.target as Node)) {
+        setLangMenuOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setLangMenuOpen(false);
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [langMenuOpen]);
 
   const nameUi =
     lang === "hi"
@@ -529,28 +551,55 @@ function Home() {
             </div>
 
             <div className="flex items-center gap-2">
-              <div
-                role="group"
-                aria-label="Home language"
-                className="inline-flex items-center rounded-full border border-gold-500/25 bg-obsidian-900/90 p-0.5"
-              >
-                {LANG_OPTIONS.map((opt) => {
-                  const active = lang === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setLang(opt.id)}
-                      className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-all ${
-                        active
-                          ? "bg-gold text-obsidian-950 font-semibold"
-                          : "text-foreground/70 hover:text-gold-200"
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
+              <div ref={langMenuRef} className="relative">
+                <button
+                  type="button"
+                  aria-label="Choose language"
+                  aria-haspopup="menu"
+                  aria-expanded={langMenuOpen}
+                  onClick={() => setLangMenuOpen((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-gold-500/30 bg-obsidian-900/90 px-2.5 py-1 text-[11px] font-medium text-gold-200 hover:border-gold-400 hover:bg-gold-500/10 transition-all touch-manipulation"
+                >
+                  <Globe className="w-3 h-3 text-gold-400" />
+                  <span>{LANG_OPTIONS.find((opt) => opt.id === lang)?.label ?? "Hinglish"}</span>
+                  <ChevronDown
+                    className={`w-3 h-3 text-gold-400 transition-transform ${
+                      langMenuOpen ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+
+                {langMenuOpen && (
+                  <div
+                    role="menu"
+                    aria-label="Home language"
+                    className="absolute right-0 mt-1.5 z-40 min-w-[128px] rounded-xl border border-gold-500/35 bg-obsidian-950/95 p-1 shadow-luxury-card backdrop-blur-md animate-fade-in"
+                  >
+                    {LANG_OPTIONS.map((opt) => {
+                      const active = lang === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={active}
+                          onClick={() => {
+                            setLang(opt.id);
+                            setLangMenuOpen(false);
+                          }}
+                          className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-medium text-left transition-colors ${
+                            active
+                              ? "bg-gold/15 text-gold font-semibold"
+                              : "text-foreground/80 hover:bg-white/5 hover:text-gold-200"
+                          }`}
+                        >
+                          <span>{opt.label}</span>
+                          {active && <Check className="w-3 h-3 text-gold" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               <div className="shrink-0 flex items-center gap-1.5 rounded-full px-3 py-1 gold-border">
