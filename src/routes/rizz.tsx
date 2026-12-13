@@ -137,8 +137,7 @@ function Rizz() {
   return (
     <AppShell>
       <div className="mt-2">
-        <p className="text-xs uppercase tracking-[0.3em] text-muted-foreground">Screen 04</p>
-        <h1 className="mt-1 text-xl leading-tight font-display font-light tracking-wide sm:text-2xl">
+        <h1 className="text-xl leading-tight font-display font-light tracking-wide sm:text-2xl">
           SPARK
         </h1>
         <p className="text-sm text-muted-foreground mt-1">

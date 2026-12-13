@@ -248,6 +248,27 @@
   animation: float-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes float-3d {
+  0%,
+  100% {
+    transform: perspective(900px) rotateX(6deg) rotateY(-8deg) translateY(0px) scale(1);
+  }
+  50% {
+    transform: perspective(900px) rotateX(-5deg) rotateY(8deg) translateY(-8px) scale(1.03);
+  }
+}
+
+.hero-orb-3d {
+  transform-style: preserve-3d;
+  animation: float-3d 6.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-orb-3d {
+    animation: none;
+  }
+}
+
 @utility glass-card {
   position: relative;
   width: 100%;

@@ -13,8 +13,7 @@ function Simulator() {
   return (
     <AppShell>
       <div className="mt-2">
-        <p className="text-xs uppercase tracking-[0.3em] text-muted-foreground">Screen 03</p>
-        <h1 className="mt-1 text-2xl font-display font-light tracking-wide">THE DRY RUN</h1>
+        <h1 className="text-2xl font-display font-light tracking-wide">THE DRY RUN</h1>
         <p className="text-sm text-muted-foreground mt-1">
           Practice difficult conversations before texting them.
         </p>

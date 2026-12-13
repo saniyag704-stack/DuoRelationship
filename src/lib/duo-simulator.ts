@@ -188,7 +188,7 @@ export const SIM_SCENARIOS: SimScenario[] = [
     topic: "reassurance",
     title: {
       English: "Do You Still Love Me?",
-      Hinglish: "Do You Still Care?",
+      Hinglish: "Abhi Bhi Pyaar?",
       Hindi: "क्या अब भी प्यार है?",
     },
     openingQuestion: {
@@ -207,7 +207,7 @@ export const SIM_SCENARIOS: SimScenario[] = [
     topic: "trust",
     title: {
       English: "Trust & Clarity",
-      Hinglish: "Trust & Honesty",
+      Hinglish: "Bharosa & Sachai",
       Hindi: "भरोसा और स्पष्टता",
     },
     openingQuestion: {
@@ -662,6 +662,15 @@ function buildSuggestedAnswers(
           "पहले दिल से माफ़ी माँगना चाहता हूँ 🥺 तुम्हारा बुरा लगना बिल्कुल जायज़ है — बताओ सबसे ज़्यादा क्या चुभा, साथ मिलकर ठीक करते हैं 🫂",
         ]),
       },
+      {
+        id: "gentle-reset",
+        label: pick(lang, ["Calm Reset Together", "Pyaar Se Shuru Karo", "प्यार से नई शुरुआत"]),
+        text: pick(lang, [
+          "I love you more than any argument 💛 Give me two calm minutes to hear your side properly ❤️",
+          "Mere liye tum kisi bhi argument se badhkar ho 💛 Ek baar pyaar se batao, main poori tarah tumhari taraf hoon ❤️",
+          "मेरे लिए तुम किसी भी बहस से बढ़कर हो 💛 एक बार प्यार से बताओ, मैं पूरी तरह तुम्हारी सुनने को तैयार हूँ ❤️",
+        ]),
+      },
     ];
   }
 
@@ -753,6 +762,15 @@ function buildSuggestedAnswers(
           "तुम्हें इंतज़ार कराना ग़लत था 🤍 अगली बार व्यस्त होने पर पहले छोटा सा संदेश ज़रूर भेजूँगा 🫶",
         ]),
       },
+      {
+        id: "reassure",
+        label: pick(lang, ["Reassure With Warmth", "Dil Se Yakeen Dilaana", "दिल से भरोसा देना"]),
+        text: pick(lang, [
+          "Nobody comes above you 💛 I hate that you felt ignored — let me make up for those missed texts tonight ✨",
+          "Mere liye tumse badhkar koi nahi hai 💛 Tumhe ignore feel karwane ka bilkul irada nahi tha — aaj shaam pyaar se baat karein? ✨",
+          "मेरे लिए तुमसे बढ़कर कोई नहीं है 💛 तुम्हें अनदेखा महसूस कराने का इरादा नहीं था — आज शाम सुकून से बात करें? ✨",
+        ]),
+      },
     ];
   }
 
@@ -780,6 +798,19 @@ function buildSuggestedAnswers(
           "मेरे लिए हमारा रिश्ता बहुत अनमोल है 💛 बताओ अभी मन को सुकून और भरोसा देने के लिए क्या साफ़ जवाब चाहिए? 🫶",
         ]),
       },
+      {
+        id: "clarity",
+        label: pick(lang, [
+          "Promise Openness",
+          "Khuli Kitab Ban ke Rehna",
+          "पूरी पारदर्शिता का वादा",
+        ]),
+        text: pick(lang, [
+          "No more half-truths between us ❤️ Even when something is awkward, I'll come straight to you first 🤍",
+          "Aage se humare beech kabhi koi baat adhoori nahi rahegi ❤️ Chahe baat mushkil ho, sabse pehle seedhe tumhe bataunga 🤍",
+          "आगे से हमारे बीच कभी कोई बात छुपी नहीं रहेगी ❤️ बात कितनी भी मुश्किल हो, सबसे पहले सीधे तुम्हें बताऊँगा 🤍",
+        ]),
+      },
     ];
   }
 
@@ -805,6 +836,19 @@ function buildSuggestedAnswers(
           "Hate seeing you upset on our special day 💔 Thank you for loving us so deeply — you deserve to feel celebrated today 🫶",
           "Humare special din par tumhe udaas dekhna hurt karta hai 💔 Thank you itna yaad rakhne ke liye — aaj tumhe special feel karaunga 🫶",
           "हमारे ख़ास दिन पर तुम्हें उदास देखकर दुख होता है 💔 इतना प्यार रखने के लिए शुक्रिया — आज तुम्हें ख़ास महसूस कराऊँगा 🫶",
+        ]),
+      },
+      {
+        id: "gesture",
+        label: pick(lang, [
+          "Plan A Sweet Surprise",
+          "Pyaara Surprise Plan",
+          "प्यारा सरप्राइज़ प्लान",
+        ]),
+        text: pick(lang, [
+          "I'm already putting a reminder for every milestone — and tonight, your favorite food and my undivided attention are yours 🥂💛",
+          "Abse humara har special din hamesha yaad rahega — aur aaj shaam tumhari favorite treat aur poora waqt sirf tumhare liye 💛",
+          "अब से हमारा हर ख़ास दिन हमेशा याद रहेगा — और आज शाम तुम्हारी पसंद और पूरा वक़्त सिर्फ़ तुम्हारे नाम 💛",
         ]),
       },
     ];
@@ -835,6 +879,15 @@ function buildSuggestedAnswers(
             "तुम्हारा इतना समझना बहुत मायने रखता है 💛 चलो नाराज़गी छोड़ते हैं — मैं हमेशा तुम्हारे साथ हूँ ❤️",
           ]),
         },
+        {
+          id: "safe-space",
+          label: pick(lang, ["Soften & Move Closer", "Pyaar Se Kareeb Aana", "प्यार से पास आना"]),
+          text: pick(lang, [
+            "I never want silence between us ✨ Tell me one thing that would make your heart smile right now 🫶",
+            "Main humare beech kabhi doori nahi chahta ✨ Batao abhi kis baat se tumhare chehre par smile aayegi? 🫶",
+            "मैं हमारे बीच कभी दूरी नहीं चाहता ✨ बताओ अभी किस बात से तुम्हारे चेहरे पर मुस्कान आएगी? 🫶",
+          ]),
+        },
       ];
     }
 
@@ -855,6 +908,15 @@ function buildSuggestedAnswers(
           "I care about us more than winning any fight 💛 What hurt you the most? Let's take it gently together 🤍",
           "Mujhe fight jeetni nahi, tumhe samajhna hai 💛 Sabse zyada kis baat se dil dukha? Aao pyaar se baat karein 🤍",
           "मुझे बहस जीतनी नहीं, तुम्हें समझना है 💛 सबसे ज़्यादा किस बात से दिल दुखा? चलो प्यार से बात करते हैं 🤍",
+        ]),
+      },
+      {
+        id: "gentle-hold",
+        label: pick(lang, ["Warm Silence & Presence", "Saath Rehkar Sunna", "साथ रहकर सुनना"]),
+        text: pick(lang, [
+          "Take your time, I won't interrupt 🤍 Whenever you're ready, your feelings are completely safe with me 🫶",
+          "Aaram se bolo, main bilkul beech mein nahi tokunga 🤍 Tumhare dil ki har baat mere paas safe hai 🫶",
+          "आराम से बताओ, मैं बिल्कुल बीच में नहीं टोकूँगा 🤍 तुम्हारे दिल की हर बात मेरे पास सुरक्षित है 🫶",
         ]),
       },
     ];

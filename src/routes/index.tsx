@@ -8,10 +8,8 @@ import {
   Globe,
   Heart,
   MessageCircle,
-  MessageSquareQuote,
   Pencil,
   ScanEye,
-  ShieldCheck,
   Sparkles,
   Users,
   X,
@@ -191,52 +189,28 @@ const CHECKIN_MOODS: CheckInMood[] = [
 function homeCopy(lang: HomeLang) {
   if (lang === "hi") {
     return {
-      pill: "कपल इमोशनल स्पेस · 100% प्राइवेट",
       headline: "छोटी सी ग़लतफ़हमी को प्यार से जीतें।",
-      subtext:
-        "चैट का असली मतलब समझें, गुस्से वाले शब्दों को संभालें, और हर दिन एक-दूसरे के और क़रीब आएँ।",
+      subtext: "चैट का असली मतलब समझें और हर दिन एक-दूसरे के क़रीब आएँ।",
       primaryCta: "चैट डिकोड करें",
-      sampleCta: "Hinglish डेमो देखें",
       checkInTitle: "अभी आपके दिल में क्या चल रहा है?",
-      magicBeforeLabel: "पार्टनर का मैसेज:",
-      magicBeforeText: '"Ok, fine. Busy hoon."',
-      magicAfterLabel: "DUO दिल की समझ:",
-      magicAfterText:
-        '"नाराज़गी से ज़्यादा थकान है — 10 सेकंड का प्यार भरा भरोसा सब ठीक कर देगा 🤍"',
-      suiteTitle: "DUO आपके रिश्ते के लिए क्या-क्या करता है",
+      suiteTitle: "DUO की 3 मुख्य शक्तियाँ",
     };
   }
   if (lang === "hinglish") {
     return {
-      pill: "Couple Emotional Co-Pilot · Private Vault",
       headline: "Chhoti si galtfahmi ko pyaar se jeeto.",
-      subtext:
-        "Partner ke message ki asli feeling samjho, bolne se pehle practice karo, aur roz thoda aur paas aao.",
+      subtext: "Partner ke message ki asli feeling samjho aur dil se baat karo.",
       primaryCta: "Decode Chat Screenshot",
-      sampleCta: "Try Hinglish Sample",
       checkInTitle: "Abhi tumhare dil mein kya chal raha hai?",
-      magicBeforeLabel: "Partner ne likha:",
-      magicBeforeText: '"Ok, fine. Busy hoon."',
-      magicAfterLabel: "DUO Asli Feeling:",
-      magicAfterText:
-        '"Yeh doori nahi, thakaan hai — aapka ek chhota pyaara text sab shaant kar dega 🤍"',
-      suiteTitle: "Aapke Rishte Ke Liye DUO Ki 4 Shaktiyaan",
+      suiteTitle: "Aapke Rishte Ke Liye DUO Ki 3 Shaktiyaan",
     };
   }
   return {
-    pill: "Couple Emotional Co-Pilot · Private Sanctuary",
     headline: "Protect your love before a text turns into distance.",
-    subtext:
-      "Read the feeling beneath cold texts, rehearse hard conversations safely, and build a daily bond neither of you wants to live without.",
+    subtext: "Read the feeling beneath cold texts and build a deeper daily bond.",
     primaryCta: "Decode Chat Screenshot",
-    sampleCta: "Try Hinglish Sample",
     checkInTitle: "How is your heart feeling right now?",
-    magicBeforeLabel: "Partner texted:",
-    magicBeforeText: '"Ok, fine. Busy hoon."',
-    magicAfterLabel: "DUO Reveals:",
-    magicAfterText:
-      '"Overwhelmed, not rejecting you — one warm 10-second check-in melts the wall 🤍"',
-    suiteTitle: "Everything DUO Does For You Two",
+    suiteTitle: "DUO Core Features",
   };
 }
 
@@ -402,7 +376,6 @@ function Home() {
   const superpowers: Array<{
     id: string;
     icon: typeof ScanEye;
-    badge: string;
     title: string;
     desc: string;
     accent: string;
@@ -412,14 +385,13 @@ function Home() {
     {
       id: "decode",
       icon: ScanEye,
-      badge: "8 sec",
       title: lang === "hi" ? "चैट एक्स-रे (Decode)" : "Psychological X-Ray",
       desc:
         lang === "hi"
-          ? "स्क्रीनशॉट या मैसेज के पीछे छिपी असली भावना और सही जवाब जानें।"
+          ? "स्क्रीनशॉट या मैसेज के पीछे छिपी असली भावना जानें।"
           : lang === "hinglish"
-            ? "Screenshot ya cold reply ke peeche ki asli feeling aur best next reply paayein."
-            : "Upload a screenshot or text to uncover hidden needs and loving replies.",
+            ? "Screenshot ke peeche ki asli feeling aur best next reply paayein."
+            : "Uncover hidden feelings and get thoughtful replies from any chat.",
       accent: "border-gold-500/25 hover:border-gold-400/55",
       iconColor: "text-gold-400 bg-gold-500/10 border-gold-500/25",
       route: "/decode",
@@ -427,46 +399,29 @@ function Home() {
     {
       id: "sim",
       icon: MessageCircle,
-      badge: "AI Partner",
       title: lang === "hi" ? "सेफ़ कपल सिम्युलेटर" : "Safe Couple Simulator",
       desc:
         lang === "hi"
-          ? "मुश्किल बात करने से पहले हिंदी, Hinglish या English में अभ्यास करें।"
+          ? "मुश्किल बात करने से पहले सुरक्षित अभ्यास करें।"
           : lang === "hinglish"
-            ? "Partner se baat karne se pehle Hindi, Hinglish ya English mein dry run karein."
-            : "Rehearse tough talks with AI Partner in English, Hinglish, or Hindi.",
+            ? "Partner se baat karne se pehle Hinglish ya English mein dry run karein."
+            : "Rehearse tough talks safely with realistic partner coaching.",
       accent: "border-rose-500/25 hover:border-rose-400/55",
       iconColor: "text-rose-400 bg-rose-500/10 border-rose-500/25",
       route: "/simulator",
     },
     {
       id: "rewrite",
-      icon: ShieldCheck,
-      badge: "Zero Ego",
-      title: lang === "hi" ? "भेजने से पहले (Soften)" : "Spark",
+      icon: Sparkles,
+      title: lang === "hi" ? "स्पार्क और DUO कार्ड" : "Spark & DUO Card",
       desc:
         lang === "hi"
-          ? "गुस्से वाले मैसेज को बिना बात दबाए प्यार और समझदारी में बदलें।"
+          ? "प्यारा संदेश, अपनी तस्वीरें और गाना एक कार्ड में भेजें।"
           : lang === "hinglish"
-            ? "Dil ki maafi aur pyaari lines ko bina ego ke sahi words mein likhein."
-            : "Craft mature, genuine apologies and loving messages without losing yourself.",
+            ? "Apni photos aur pasandida gaane ke saath secret DUO Card bhejein."
+            : "Send a heartfelt note with your memories and music in one private card.",
       accent: "border-emerald-500/25 hover:border-emerald-400/55",
       iconColor: "text-emerald-400 bg-emerald-500/10 border-emerald-500/25",
-      route: "/rizz",
-    },
-    {
-      id: "card",
-      icon: Sparkles,
-      badge: "Peace Card",
-      title: lang === "hi" ? "म्यूज़िक, फ़ोटो और DUO कार्ड" : "Memories & DUO Card",
-      desc:
-        lang === "hi"
-          ? "अपनी तस्वीरों और गाने के साथ 7-दिन वाला प्यार भरा कपल कार्ड भेजें।"
-          : lang === "hinglish"
-            ? "Apni photos aur pasandida gaane ke saath secret Peace Card share karein."
-            : "Send a self-destructing DUO Card with your own memories and song.",
-      accent: "border-amber-500/25 hover:border-amber-400/55",
-      iconColor: "text-amber-300 bg-amber-500/10 border-amber-500/25",
       route: "/rizz",
     },
   ];
@@ -521,7 +476,7 @@ function Home() {
   return (
     <AppShell>
       <div className="home-dashboard-grid">
-        <section className="dashboard-intro mt-1 space-y-5 float-in">
+        <section className="dashboard-intro mt-1 space-y-6 sm:space-y-7 float-in">
           {/* Greeting + Couple Names Editor + Live Language Switcher + Streak */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0 flex flex-wrap items-center gap-2">
@@ -680,18 +635,13 @@ function Home() {
             </form>
           )}
 
-          {/* Main Emotional Hero + Live Before/After Magic */}
-          <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-obsidian-900 via-obsidian-850 to-rose-900/35 border border-gold-500/30 p-4 sm:p-6 lg:p-8 shadow-luxury-card">
+          {/* Main Emotional Hero + 1 Subtle 3D Visual Element */}
+          <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-obsidian-900 via-obsidian-850 to-rose-900/35 border border-gold-500/30 p-6 sm:p-8 shadow-luxury-card">
             <div className="absolute -top-14 -right-14 w-72 h-72 bg-rose-500/15 rounded-full blur-3xl pointer-events-none" />
             <div className="absolute -bottom-16 left-1/3 w-64 h-64 bg-gold-500/10 rounded-full blur-3xl pointer-events-none" />
 
-            <div className="relative z-10 grid grid-cols-1 lg:grid-cols-[1.2fr_0.9fr] gap-5 lg:gap-7 items-center">
-              <div className="space-y-3.5 sm:space-y-4">
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-500/15 border border-rose-400/30 text-rose-200 text-[10px] sm:text-[11px] font-semibold tracking-wide">
-                  <Sparkles className="w-3.5 h-3.5 text-gold-400 shrink-0" />
-                  <span>{copy.pill}</span>
-                </div>
-
+            <div className="relative z-10 grid grid-cols-1 lg:grid-cols-[1.25fr_0.75fr] gap-6 lg:gap-8 items-center">
+              <div className="space-y-4">
                 <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl text-foreground font-semibold tracking-wide leading-tight">
                   {copy.headline}
                 </h1>
@@ -700,66 +650,62 @@ function Home() {
                   {copy.subtext}
                 </p>
 
-                <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3 pt-1">
+                <div className="pt-1">
                   <button
                     type="button"
                     onClick={() => goToFeature("/decode")}
-                    className="relative group/btn w-full sm:w-auto justify-center px-5 sm:px-6 py-3.5 rounded-2xl bg-gradient-to-r from-rose-400 via-gold-400 to-gold-300 text-obsidian-950 font-bold text-sm tracking-wide gold-glow hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center gap-2.5 border border-gold-200/40 touch-manipulation"
+                    className="relative group/btn w-full sm:w-auto justify-center px-6 py-3.5 rounded-2xl bg-gradient-to-r from-rose-400 via-gold-400 to-gold-300 text-obsidian-950 font-bold text-sm tracking-wide gold-glow hover:scale-[1.02] active:scale-[0.98] transition-all inline-flex items-center gap-2.5 border border-gold-200/40 touch-manipulation"
                   >
                     <Heart className="w-4 h-4 text-obsidian-950 fill-obsidian-950 shrink-0" />
                     <span>{copy.primaryCta}</span>
                     <ArrowRight className="w-4 h-4 group-hover/btn:translate-x-1 transition-transform shrink-0" />
                   </button>
-
-                  <button
-                    type="button"
-                    onClick={() => goToFeature("/decode")}
-                    className="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-4 py-3 sm:py-3.5 rounded-2xl bg-obsidian-950/75 border border-gold-500/25 text-gold-200 text-xs sm:text-sm font-medium hover:bg-gold-500/10 hover:border-gold-400/45 transition-all touch-manipulation"
-                  >
-                    <MessageSquareQuote className="w-4 h-4 text-gold-400 shrink-0" />
-                    <span>{copy.sampleCta}</span>
-                  </button>
                 </div>
               </div>
 
-              {/* Live "What DUO Reveals" Visual Magic Card */}
-              <div className="rounded-2xl bg-obsidian-950/80 border border-gold-500/20 p-4 sm:p-5 space-y-3 shadow-inner">
-                <div className="rounded-xl bg-obsidian-900/90 border border-white/5 p-3">
-                  <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold block mb-1">
-                    {copy.magicBeforeLabel}
-                  </span>
-                  <p className="text-xs sm:text-sm text-foreground/90 font-medium">
-                    {copy.magicBeforeText}
-                  </p>
-                </div>
-
-                <div className="flex justify-center">
-                  <span className="px-2.5 py-0.5 rounded-full bg-gold-500/15 border border-gold-500/30 text-[10px] font-semibold text-gold-300">
-                    ↓ DUO Insight
-                  </span>
-                </div>
-
-                <div className="rounded-xl bg-gradient-to-br from-rose-900/40 to-obsidian-900 border border-rose-500/25 p-3">
-                  <span className="text-[10px] uppercase tracking-wider text-rose-300 font-semibold block mb-1">
-                    {copy.magicAfterLabel}
-                  </span>
-                  <p className="text-xs sm:text-sm text-gold-100 leading-relaxed">
-                    {copy.magicAfterText}
-                  </p>
+              {/* Subtle 3D Floating Obsidian-Gold Prism */}
+              <div className="flex items-center justify-center py-2" aria-hidden>
+                <div className="hero-orb-3d relative w-36 h-36 sm:w-44 sm:h-44 flex items-center justify-center">
+                  <div
+                    className="absolute inset-0 rounded-full blur-2xl opacity-65"
+                    style={{
+                      background:
+                        "radial-gradient(circle, rgba(241,229,172,0.34) 0%, rgba(225,29,72,0.18) 55%, transparent 75%)",
+                    }}
+                  />
+                  <div
+                    className="relative w-28 h-28 sm:w-32 sm:h-32 rounded-[2rem] flex items-center justify-center border border-gold-400/40"
+                    style={{
+                      background:
+                        "linear-gradient(145deg, rgba(241,229,172,0.22), rgba(20,16,18,0.92) 60%, rgba(225,29,72,0.18))",
+                      boxShadow:
+                        "0 24px 48px -14px rgba(0,0,0,0.85), inset 0 1px 1px rgba(255,248,220,0.35), 0 0 32px -8px rgba(241,229,172,0.45)",
+                      transform: "rotate(-10deg)",
+                    }}
+                  >
+                    <div
+                      className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl flex items-center justify-center border border-gold-300/35"
+                      style={{
+                        background:
+                          "linear-gradient(135deg, rgba(241,229,172,0.18), rgba(11,11,11,0.88))",
+                        boxShadow: "0 12px 24px rgba(0,0,0,0.6)",
+                        transform: "rotate(10deg) translateZ(18px)",
+                      }}
+                    >
+                      <Heart className="w-8 h-8 sm:w-9 sm:h-9 text-gold fill-gold/80 drop-shadow-[0_4px_14px_rgba(241,229,172,0.65)]" />
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
 
           {/* Interactive Daily Heart Check-In */}
-          <div className="rounded-3xl bg-obsidian-900/85 border border-gold-500/20 p-4 sm:p-5 space-y-3.5 shadow-luxury-card">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-semibold uppercase tracking-wider text-gold-300 flex items-center gap-1.5">
-                <Heart className="w-3.5 h-3.5 text-rose-400 fill-rose-400" />
-                <span>{copy.checkInTitle}</span>
-              </p>
-              <span className="text-[11px] text-muted-foreground">1-Tap Guidance</span>
-            </div>
+          <div className="rounded-3xl bg-obsidian-900/85 border border-gold-500/20 p-5 sm:p-6 space-y-4 shadow-luxury-card">
+            <p className="text-xs font-semibold uppercase tracking-wider text-gold-300 flex items-center gap-1.5">
+              <Heart className="w-3.5 h-3.5 text-rose-400 fill-rose-400" />
+              <span>{copy.checkInTitle}</span>
+            </p>
 
             <div className="flex flex-wrap gap-2">
               {CHECKIN_MOODS.map((mood) => {
@@ -782,7 +728,7 @@ function Home() {
               })}
             </div>
 
-            <div className="rounded-2xl bg-obsidian-950/75 border border-white/5 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="rounded-2xl bg-obsidian-950/75 border border-white/5 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <p className="text-xs sm:text-sm text-foreground/90 leading-relaxed">
                 {activeMood.empathy[lang]}
               </p>
@@ -797,13 +743,13 @@ function Home() {
             </div>
           </div>
 
-          {/* Complete 4 Couple Superpowers Grid */}
-          <div className="space-y-2.5">
+          {/* Core Couple Features Grid (3 clean cards) */}
+          <div className="space-y-3">
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground px-1">
               {copy.suiteTitle}
             </p>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               {superpowers.map((item) => {
                 const Icon = item.icon;
                 return (
@@ -811,18 +757,13 @@ function Home() {
                     key={item.id}
                     type="button"
                     onClick={() => goToFeature(item.route)}
-                    className={`text-left group rounded-2xl bg-obsidian-900/85 border ${item.accent} p-4 transition-all duration-200 hover:-translate-y-0.5 hover:bg-obsidian-850 shadow-sm flex flex-col justify-between gap-3 touch-manipulation`}
+                    className={`text-left group rounded-2xl bg-obsidian-900/85 border ${item.accent} p-5 sm:p-6 transition-all duration-200 hover:-translate-y-0.5 hover:bg-obsidian-850 shadow-sm flex flex-col justify-between gap-4 touch-manipulation`}
                   >
-                    <div className="space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <div
-                          className={`w-8 h-8 rounded-xl border flex items-center justify-center ${item.iconColor}`}
-                        >
-                          <Icon className="w-4 h-4" />
-                        </div>
-                        <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/5 text-foreground/80 border border-white/10">
-                          {item.badge}
-                        </span>
+                    <div className="space-y-3">
+                      <div
+                        className={`w-9 h-9 rounded-xl border flex items-center justify-center ${item.iconColor}`}
+                      >
+                        <Icon className="w-4 h-4" />
                       </div>
                       <h2 className="text-sm font-semibold text-foreground group-hover:text-gold-200 transition-colors">
                         {item.title}
@@ -887,16 +828,6 @@ function Home() {
                 : []
             }
             onOpenStudio={() => goToFeature("/simulator")}
-          />
-
-          {/* Shared Couple Ritual Invite Card */}
-          <SharedRitualView
-            lang={lang}
-            ritual={{ fromName: userName, toName: partnerName }}
-            onOpenFullApp={() => goToFeature("/simulator")}
-            onAcceptRitual={(ritualTitle) =>
-              recordPracticeActivity("Couple Ritual Accepted", ritualTitle, "healed")
-            }
           />
         </section>
       </div>
