@@ -33,21 +33,21 @@ service cloud.firestore {
         && request.resource.data.photoCount <= 6
         && request.resource.data.audioChunks is int
         && request.resource.data.audioChunks >= 0
-        && request.resource.data.audioChunks <= 30
+        && request.resource.data.audioChunks <= 120
         && request.resource.data.videoChunks is int
         && request.resource.data.videoChunks >= 0
-        && request.resource.data.videoChunks <= 20;
+        && request.resource.data.videoChunks <= 90;
 
       match /chunks/{chunkId} {
         allow get: if resource.data.expiresAtTs > request.time;
         allow list, update, delete: if false;
 
         allow create: if cardId.matches('^[0-9a-f-]{36}$')
-          && chunkId.matches('^([p][0-5]|[av]([0-9]|[12][0-9]))$')
+          && chunkId.matches('^([p][0-5]|[av][0-9]{1,3})$')
           && request.resource.data.keys().hasOnly(['data', 'expiresAtTs'])
           && request.resource.data.data is string
           && request.resource.data.data.size() >= 1
-          && request.resource.data.data.size() <= 850000
+          && request.resource.data.data.size() <= 350000
           && request.resource.data.expiresAtTs is timestamp
           && request.resource.data.expiresAtTs > request.time
           && request.resource.data.expiresAtTs <= request.time + duration.value(8, 'd');

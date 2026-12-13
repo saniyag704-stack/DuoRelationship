@@ -105,6 +105,7 @@ export function DuoCard({ message, onLinkReady }: Props) {
   const audioRef = useRef<HTMLInputElement | null>(null);
 
   const [fallbackLink, setFallbackLink] = useState<string>("");
+  const [loaderStatus, setLoaderStatus] = useState<string>(LOADER_LINE);
   const [origin, setOrigin] = useState<string>("");
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
@@ -155,11 +156,14 @@ export function DuoCard({ message, onLinkReady }: Props) {
   }, [linkId, origin, fallbackLink]);
 
   useEffect(() => {
-    if (link) onLinkReady?.(link);
+    onLinkReady?.(link);
   }, [link, onLinkReady]);
 
   useEffect(() => {
     setPhase((prev) => (prev === "ready" ? "idle" : prev));
+    setLinkId("");
+    setFallbackLink("");
+    setShowSuccess(false);
   }, [memories, track, message, backupSongId]);
 
   const shareSummary = useMemo(() => {
@@ -249,6 +253,7 @@ export function DuoCard({ message, onLinkReady }: Props) {
     if (phase === "loading") return;
     stopAudition();
     setPhase("loading");
+    setLoaderStatus(LOADER_LINE);
     setUploadError(null);
     const startedAt = Date.now();
     try {
@@ -268,6 +273,7 @@ export function DuoCard({ message, onLinkReady }: Props) {
           audioFile: track.kind === "custom" ? audioFile : null,
           audioName: track.kind === "custom" ? track.name : null,
           videoFile: firstVideo?.file ?? null,
+          onProgress: (status) => setLoaderStatus(status),
         });
 
         setUploadedImageUrls(saved.imageUrls);
@@ -686,7 +692,7 @@ export function DuoCard({ message, onLinkReady }: Props) {
                 borderTopColor: "#F1E5AC",
               }}
             />
-            <p className="text-[13px] text-gold tracking-wide text-center">{LOADER_LINE}</p>
+            <p className="text-[13px] text-gold tracking-wide text-center">{loaderStatus}</p>
           </div>,
           document.body,
         )}
